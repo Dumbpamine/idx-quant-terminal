@@ -104,7 +104,7 @@ def label(score):
     return "TURUN" if score <= -2 else "NAIK" if score >= 2 else "TETAP"
 
 
-def outlook(bi_m: pd.Series, fed_m: pd.Series, cpi_m: pd.Series, fx_m: pd.Series, fed_mkt_chg=None) -> dict:
+def outlook(bi_m: pd.Series, fed_m: pd.Series, cpi_m: pd.Series, fx_m: pd.Series, fed_mkt_chg=None, cur: dict | None = None) -> dict:
     df = pd.concat({"bi": bi_m, "fed": fed_m, "cpi": cpi_m.shift(1), "fx": fx_m}, axis=1).dropna(subset=["bi", "fed", "fx"])
     df["cpi"] = df["cpi"].ffill()
     rows = []
@@ -127,10 +127,12 @@ def outlook(bi_m: pd.Series, fed_m: pd.Series, cpi_m: pd.Series, fx_m: pd.Series
                    "dist": {a: sum(1 for x in sub if x[3] == a) for a in ("TURUN", "TETAP", "NAIK")}}
     # sekarang: pakai ekspektasi pasar untuk Fed bila ada
     last = df.iloc[-1]
-    fed_chg = fed_mkt_chg if fed_mkt_chg is not None else last.fed - df["fed"].iloc[-4]
-    D = drivers(last.cpi, last.cpi - df["cpi"].iloc[-4], (last.fx / df["fx"].iloc[-4] - 1) * 100, fed_chg, last.bi - last.fed, last.bi - df["bi"].iloc[-4])
+    c = dict(cpi=last.cpi, cpi3=df["cpi"].iloc[-4], fx=last.fx, fx3=df["fx"].iloc[-4], fed=last.fed, fed3=df["fed"].iloc[-4], bi=last.bi, bi3=df["bi"].iloc[-4], asof=str(df.index[-1].date()))
+    c.update({k: v for k, v in (cur or {}).items() if v is not None})          # nilai harian terbaru bila ada
+    fed_chg = fed_mkt_chg if fed_mkt_chg is not None else c["fed"] - c["fed3"]
+    D = drivers(c["cpi"], c["cpi"] - c["cpi3"], (c["fx"] / c["fx3"] - 1) * 100, fed_chg, c["bi"] - c["fed"], c["bi"] - c["bi3"])
     sc = sum(x[2] for x in D)
-    return {"score": sc, "label": label(sc), "asof": str(df.index[-1].date()), "fed_src": "pasar (futures)" if fed_mkt_chg is not None else "realisasi 3 bulan",
+    return {"score": sc, "label": label(sc), "asof": c["asof"], "fed_src": "pasar (futures)" if fed_mkt_chg is not None else "realisasi 3 bulan",
             "drivers": [{"k": k, "v": _f(v, 2), "s": s, "txt": t} for k, v, s, t in D],
             "bt": {"n": len(H), "acc": _f(acc, 3), "base": _f(base, 3), "start": str(H[0][0].date()) if H else None, "conf": conf},
             "hist": [[str(x[0].date())[:7], x[1], x[3]] for x in rows[-120:]]}
@@ -186,14 +188,15 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
         try:
             c = json.loads(cp.read_text())
             nn = len((narasi or {}).get("days") or [])
-            if c.get("day") == today and c.get("ok") and abs((c.get("nar_n") or 0) - nn) <= 5:
+            if c.get("v") == 2 and c.get("day") == today and c.get("ok") and abs((c.get("nar_n") or 0) - nn) <= 5:
                 return c
         except Exception:  # noqa: BLE001
             pass
     if demo:
         return demo_payload(now)
-    out = {"day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": [], "nar_n": len((narasi or {}).get("days") or [])}
+    out = {"v": 2, "day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": [], "nar_n": len((narasi or {}).get("days") or [])}
     bi_m = fed_m = cpi_m = None
+    cur: dict = {}
     try:
         R = bis("WS_CBPOL", "M.ID+US", "2005-01")
         R["t"] = pd.PeriodIndex(R["TIME_PERIOD"], freq="M").to_timestamp("M")
@@ -210,6 +213,9 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
             rates[k] = {"now": _f(s.iloc[-1], 2), "asof": str(s.index[-1].date()), "since": str(last_chg.date()), "prev": _f(prev, 2),
                         "hist": [[str(d.date())[:7], _f(v, 2)] for d, v in (bi_m if k == "bi" else fed_m).iloc[-180:].items()]}
         rates["spread"] = _f(rates["bi"]["now"] - rates["fed"]["now"], 2)
+        dly = {a: Dd[Dd.REF_AREA == a].set_index("t")["OBS_VALUE"].astype(float).sort_index() for a in ("ID", "US")}
+        ago = lambda s_, d: float(s_[s_.index <= s_.index[-1] - timedelta(days=d)].iloc[-1]) if (s_.index <= s_.index[-1] - timedelta(days=d)).any() else None  # noqa: E731
+        cur = {"bi": float(dly["ID"].iloc[-1]), "bi3": ago(dly["ID"], 91), "fed": float(dly["US"].iloc[-1]), "fed3": ago(dly["US"], 91), "asof": str(dly["ID"].index[-1].date())}
         out["rates"] = rates
         out["src"]["rates"] = "BIS Central bank policy rates (WS_CBPOL)"
     except Exception as e:  # noqa: BLE001
@@ -254,7 +260,9 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
                 far = [v for ym, v in out["fed_path"] if v is not None]
                 if len(far) >= 7:
                     fed_mkt = far[6] - out["rates"]["fed"]["now"]       # ekspektasi pasar ±6 bulan ke depan
-            out["outlook"] = outlook(bi_m, fed_m, cpi_m, fx_m, fed_mkt)
+            fxd = px["IDR=X"].dropna()
+            cur.update({"fx": float(fxd.iloc[-1]), "fx3": float(fxd.iloc[-64]), "cpi": float(cpi_m.iloc[-1]), "cpi3": float(cpi_m.iloc[-4])})
+            out["outlook"] = outlook(bi_m, fed_m, cpi_m, fx_m, fed_mkt, cur)
     except Exception as e:  # noqa: BLE001
         out["warn"].append(f"arah BI Rate gagal: {e}")
     try:
