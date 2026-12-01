@@ -185,13 +185,14 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
     if cp and cp.exists():
         try:
             c = json.loads(cp.read_text())
-            if c.get("day") == today and c.get("ok"):
+            nn = len((narasi or {}).get("days") or [])
+            if c.get("day") == today and c.get("ok") and abs((c.get("nar_n") or 0) - nn) <= 5:
                 return c
         except Exception:  # noqa: BLE001
             pass
     if demo:
         return demo_payload(now)
-    out = {"day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": []}
+    out = {"day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": [], "nar_n": len((narasi or {}).get("days") or [])}
     bi_m = fed_m = cpi_m = None
     try:
         R = bis("WS_CBPOL", "M.ID+US", "2005-01")
