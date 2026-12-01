@@ -270,6 +270,14 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
     log.info("Makro: BI %s, Fed %s, inflasi %s, arah BI %s, tekanan politik %s | peringatan: %s",
              (out.get("rates") or {}).get("bi", {}).get("now"), (out.get("rates") or {}).get("fed", {}).get("now"), (out.get("infl") or {}).get("now"),
              (out.get("outlook") or {}).get("label"), (out.get("press") or {}).get("now"), "; ".join(out["warn"]) or "-")
+    try:
+        o, pr_ = out.get("outlook") or {}, out.get("press") or {}
+        log.info("Makro detail: BI sejak %s (dari %s) | pendorong %s | uji mundur %s | OECD BI %s | Fed tersirat %s | tekanan %s",
+                 (out.get("rates") or {}).get("bi", {}).get("since"), (out.get("rates") or {}).get("bi", {}).get("prev"),
+                 [(d["k"][:14], d["v"], d["s"]) for d in o.get("drivers", [])], json.dumps(o.get("bt")), (out.get("oecd") or {}).get("ircb"),
+                 (out.get("fed_path") or [])[:13:3], [(c["k"], c["pct"]) for c in pr_.get("comp", [])])
+    except Exception:  # noqa: BLE001
+        pass
     if cp:
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: None))
