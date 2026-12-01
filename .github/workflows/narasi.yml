@@ -1,0 +1,37 @@
+name: Isi Histori Narasi Berita
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "jumlah hari ke belakang"
+        default: "365"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Ambil berita mundur (Google News, jendela 3 hari)
+        run: python -m engine.narasi --backfill ${{ github.event.inputs.days || '365' }}
+      - name: Simpan histori & perbarui dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "idxq-bot"
+          git config user.email "idxq-bot@users.noreply.github.com"
+          git add track/narasi.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Histori narasi berita (isi mundur)"
+          for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q && break; sleep 5; done
+          gh workflow run update.yml --ref main

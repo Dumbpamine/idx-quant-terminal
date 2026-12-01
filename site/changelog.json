@@ -2,6 +2,19 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.32",
+   "d": "2026-12-01",
+   "t": "F4 MAKRO: suku bunga, inflasi & tekanan politik; histori narasi 12 bulan",
+   "k": "fitur",
+   "x": [
+    "BI Rate, Fed funds, selisih BI−Fed & inflasi tahunan vs sasaran (BIS), grafik 15 tahun",
+    "Arah BI Rate 3 bulan: aturan 5 pendorong (inflasi, rupiah, arah Fed dari futures, selisih BI−Fed, arah BI), diuji mundur bulanan sejak 2008 — akurasi ditampilkan apa adanya",
+    "Proyeksi OECD (BI rate per kuartal, inflasi, PDB) & suku bunga Fed tersirat dari futures",
+    "Indeks tekanan politik & pasar 0–100: rupiah, saham Indonesia vs pasar berkembang (EIDO/EEM), volatilitas IHSG, nada & ketidakpastian berita politik",
+    "F3 SENT memakai histori harian per topik (Google News, diisi mundur ±12 bulan, lalu diperbarui tiap update)"
+   ]
+  },
+  {
    "v": "0.31",
    "d": "2026-12-01",
    "t": "Terminal disederhanakan: fokus investor jangka panjang",

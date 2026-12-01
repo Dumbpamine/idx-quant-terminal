@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from . import narasi, makro
 from . import backtest, crypto, data, features, notify, regime, sentiment, signals
 from . import sectsent
 from . import beneish, flowx, fundamentals, globalmkt, prob, qmodels, sentlive, sentmkt, track, volmc
@@ -26,7 +27,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.31.0"
+VERSION = "0.32.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -465,6 +466,14 @@ def main(argv=None):
                 if pp:
                     slim[t]["last" + fr] = pp[-1]
         put({**fund_out, "items": slim, "fs": sum(1 for q in fund.values() if q.get("fs"))}, Path(args.out).parent / "fund.json")
+    try:     # F3 SENT: arah narasi berita + F4 MAKRO: suku bunga, inflasi, rupiah, tekanan politik
+        cdir = Path(args.cache).parent if args.cache else None
+        nar = narasi.update(cdir, demo=args.demo) if (args.demo or not args.no_news) else {"days": [], "items": []}
+        put(nar, Path(args.out).parent / "narasi.json")
+        mk = makro.build(cdir, demo=args.demo, ihsg=reg["ihsg"], narasi=nar)
+        put(mk, Path(args.out).parent / "makro.json")
+    except Exception as e:  # noqa: BLE001
+        log.warning("Narasi / makro dilewati: %s", e)
     try:     # histori harga ±5 tahun untuk PORT (simulasi portofolio): tanggal + IHSG, lalu satu file kecil per saham
         pdir = Path(args.out).parent / "px"
         pdir.mkdir(parents=True, exist_ok=True)

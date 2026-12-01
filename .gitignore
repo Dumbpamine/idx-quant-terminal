@@ -5,3 +5,5 @@ dist/
 .DS_Store
 .cache/
 site/data/px/
+site/data/narasi.json
+site/data/makro.json

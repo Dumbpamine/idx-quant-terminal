@@ -265,6 +265,14 @@ Hasil data 2026-11-25 (104 saham likuid):
 - Kepekaan: 16 tetangga CAGR 15,4–32,0% (median 21,4%); 3/16 lebih baik di dua paruh (skor ≥ 65, risiko 1,25%, stop awal 1,5 ATR) — sejalan dengan peluang kebetulan, belum diubah.
 - **QM per saham**: median CAGR −2,8% vs tahan terus +5,5%; **lebih buruk dari timing acak** dengan paparan & lama pegang sama (persentil median 33, z −3,3); biaya ±1,8 poin/th; saham yang menang di paruh 1 tidak cenderung menang lagi (korelasi −0,29). IC skor QM +0,06 tapi return per kelompok skor tidak naik bertahap. Model yang arahnya benar di dua paruh: alfa, perilaku harga, drawdown, Kelly rencana; terbalik: volatilitas, sisi turun, HMM, lompatan, likuiditas.
 
+## Terminal disederhanakan (v0.31–v0.32, Des 2026)
+
+Arah baru: investor jangka panjang, lebih sedikit layar. Menu: **F1 MKT · F2 PORT · F3 SENT · F4 MAKRO · F5 MAP · JRNL · TRK · KALENDER · UPD · HELP**. SIGNAL, FLOW, BTEST, WATCH, EQS, PANEL, BANDING dihapus dari tampilan (mesin sinyal tetap jalan untuk jurnal & track record).
+- **Halaman saham (GP)**: chart + money flow (net flow 1/5/20/60 hari, CMF, MFI, status akumulasi/distribusi, kumulatif net flow) + ringkasan fundamental.
+- **F2 PORT**: user memilih saham & porsi → CAGR, volatilitas, Sharpe, Calmar, Sortino, max drawdown, VaR 95%, beta, porsi risiko per saham, korelasi; bobot sama / risk parity. Histori harga ±5 tahun per saham di `site/data/px/` (ditulis `engine/run.py`; harga belum termasuk dividen).
+- **F3 SENT**: arah nada berita per hari & per topik (`engine/narasi.py`; histori di `track/narasi.json`, isi mundur lewat workflow **Isi Histori Narasi Berita**).
+- **F4 MAKRO** (`engine/makro.py`, cache harian): BI Rate, Fed funds, inflasi (BIS), proyeksi OECD, futures Fed funds (Yahoo), arah BI Rate 3 bulan (aturan 5 pendorong, uji mundur sejak 2008), indeks tekanan politik & pasar 0–100. World Bank, FRED & IMF tidak bisa diakses dari GitHub Actions (timeout/403); situs BI tidak di-scrape.
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.

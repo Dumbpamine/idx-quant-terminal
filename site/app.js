@@ -10,7 +10,7 @@ const S = {
 };
 const VIEWS = [
   ["mkt", "F1", "MKT", "Pasar"], ["porto", "F2", "PORT", "Portofolio & risiko"], ["news", "F3", "SENT", "Arah narasi berita"],
-  ["map", "F5", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
+  ["makro", "F4", "MAKRO", "Suku bunga & tekanan politik"], ["map", "F5", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
   ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
 const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
@@ -199,7 +199,7 @@ function renderView(keep) {
   const y = window.scrollY;
   disposeCharts(S.charts);
   $$("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
-  const v = { mkt: vMkt, porto: vPorto, news: vNews, makro: typeof vMakro === "function" ? vMakro : vMkt, help: vHelp, map: vMap, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
+  const v = { mkt: vMkt, porto: vPorto, news: vNews, makro: vMakro, help: vHelp, map: vMap, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
   $("#view").innerHTML = "";
   v($("#view"));
   window.scrollTo(0, keep ? y : 0);
@@ -599,6 +599,87 @@ function rambuStk(s) {
 }
 // ---- Sentimen tiap sektor BEI (engine/sectsent.py) ----
 const WZC = { "Takut ekstrem": "#f0474f", Takut: "#e0803a", Netral: "#9a9a9a", Serakah: "#7fc97f", "Serakah ekstrem": "#2ebd6b" };
+/* ================= F4 MAKRO · suku bunga, inflasi, rupiah & tekanan politik ================= */
+const MK = { data: undefined };
+async function makroLoad() {
+  if (MK.data !== undefined && MK.at === S.d.meta.generated_at) return MK.data;
+  try { const r = await fetch(`data/makro.json?v=${encodeURIComponent(S.d.meta.generated_at)}`); if (!r.ok) throw 0; let j = await r.json(); if (j.enc) j = await decryptEnv(j, S.key); MK.data = j; }
+  catch { MK.data = null; }
+  MK.at = S.d.meta.generated_at;
+  return MK.data;
+}
+const ym1 = (ym) => (ym.length === 7 ? ym + "-01" : ym);
+const LBL = { TURUN: ["amb", "▼"], NAIK: ["amb", "▲"], TETAP: ["amb", "▬"] };
+function vMakro(root) {
+  root.innerHTML = `<span class="mut">Memuat data makro…</span>`;
+  makroLoad().then((M) => { if (S.view !== "makro") return; if (!M) { root.innerHTML = `<div class="callout red">Data makro belum tersedia. Tunggu update data berikutnya.</div>`; return; } makroRender(root, M); });
+}
+function makroRender(root, M) {
+  const R = M.rates || {}, bi = R.bi || {}, fed = R.fed || {}, inf = M.infl || {}, O = M.outlook, P = M.press, oe = M.oecd || {}, mk = M.mkt || {};
+  const T = (l, v, cl = "", sub = "") => `<div class="tile"><div class="l">${l}</div><div class="v ${cl}">${v}</div>${sub ? `<div class="small mut">${sub}</div>` : ""}</div>`;
+  const pp = (v, d = 2) => (v == null ? "–" : num(v, d) + "%");
+  const inBand = inf.now != null && inf.now >= (inf.target || [1.5])[0] && inf.now <= (inf.target || [0, 3.5])[1];
+  const [oc, oa] = O ? LBL[O.label] : ["neu", ""];
+  const bt = O && O.bt;
+  const press = P && P.now != null;
+  const pcol = !press ? "neu" : P.now >= 70 ? "down" : P.now <= 30 ? "up" : "amb";
+  const mrow = (k, lab, d, unit = "") => { const x = mk[k]; if (!x) return ""; return `<span class="amb">${lab}</span><span class="r">${num(x.now, d)}${unit}</span>${spark((x.hist || []).slice(-52).map((h) => h[1]))}<span class="${cls(k === "usdidr" ? -x.chg1m : x.chg1m)} r" title="1 bulan">${pct(x.chg1m)}</span><span class="${cls(k === "usdidr" ? -x.chg1y : x.chg1y)} r" title="1 tahun">${pct(x.chg1y, 0)}</span>`; };
+  root.innerHTML = `<div class="grid g2">
+    <div class="stack">
+      <div class="panel"><h3>Suku Bunga & Inflasi <span class="fn">${esc((M.src || {}).rates || "")}</span></h3><div class="pb">
+        <div class="tiles" style="grid-template-columns:repeat(4,1fr)">
+          ${T("BI Rate", pp(bi.now), "", bi.since ? `sejak ${fmtD(bi.since)}${bi.prev != null ? ` (dari ${pp(bi.prev)})` : ""}` : "")}
+          ${T("Fed funds (AS)", pp(fed.now), "", fed.since ? `sejak ${fmtD(fed.since)}` : "")}
+          ${T("Selisih BI − Fed", R.spread == null ? "–" : num(R.spread, 2) + " poin", R.spread < 1.5 ? "down" : "", R.spread < 1.5 ? "tipis: rupiah rawan" : "penyangga rupiah")}
+          ${T("Inflasi tahunan", pp(inf.now), inBand ? "up" : "down", `${esc(inf.ym || "")} · sasaran ${num((inf.target || [1.5])[0], 1)}–${num((inf.target || [0, 3.5])[1], 1)}%`)}
+        </div>
+        <div class="chart" id="mk-c1" style="margin-top:8px"><div class="legend"><i style="background:${COL.s1}"></i>BI Rate <i style="background:${COL.s2}"></i>Fed funds <i class="dash" style="color:${COL.s3}"></i>Inflasi Indonesia</div></div></div></div>
+      <div class="panel"><h3>Arah BI Rate 3 Bulan ke Depan <span class="fn">model aturan 5 pendorong · diuji sejak ${esc((bt && bt.start) || "2008")}</span></h3><div class="pb">
+        ${O ? `<div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><span class="big ${oc}">${oa} CENDERUNG ${O.label}</span><span class="mut">skor ${O.score > 0 ? "+" : ""}${O.score} (≤ −2 turun · ≥ +2 naik) · data s/d ${esc(O.asof.slice(0, 7))}</span></div>
+          <table style="margin-top:6px"><thead><tr><th>Pendorong</th><th class="r">Nilai</th><th class="r">Dorongan</th><th>Artinya</th></tr></thead><tbody>
+          ${O.drivers.map((x) => `<tr><td>${esc(x.k)}</td><td class="r">${x.v == null ? "–" : num(x.v, 2) + (/Rupiah/.test(x.k) || /Inflasi/.test(x.k) ? "%" : " poin")}</td><td class="r ${x.s < 0 ? "up" : x.s > 0 ? "down" : "mut"}">${x.s < 0 ? "▼ turun" : x.s > 0 ? "▲ naik" : "•"}</td><td class="small" style="white-space:normal">${esc(x.txt)}</td></tr>`).join("")}</tbody></table>
+          ${bt && bt.n ? `<div class="callout" style="margin-top:8px">Uji mundur ${num(bt.n)} bulan: arah tebakan tepat <b>${num(bt.acc * 100)}%</b>, sedangkan selalu menebak "tetap" tepat ${num(bt.base * 100)}%. ${["TURUN", "TETAP", "NAIK"].map((k) => { const c = bt.conf[k]; return c && c.n ? `Saat model bilang <b>${k.toLowerCase()}</b> (${c.n}×): benar ${num(c.hit * 100)}%` : ""; }).filter(Boolean).join(" · ")}. Anggap sebagai gambaran tekanan, bukan kepastian.</div>` : ""}
+          <div class="note">Arah Fed memakai ${esc(O.fed_src)}. Inflasi dipakai dengan jeda 1 bulan (sesuai jadwal rilis BPS).</div>` : `<span class="mut">Belum tersedia.</span>`}
+      </div></div>
+      <div class="panel"><h3>Proyeksi Lembaga & Pasar <span class="fn">${esc(oe.edition || "OECD")}</span></h3><div class="pb">
+        <div class="grid g2">
+          <div><div class="small mut" style="margin-bottom:4px">OECD: suku bunga BI per kuartal</div><table class="small"><tbody>${(oe.ircb || []).map(([q, v]) => `<tr><td>${esc(q)}</td><td class="r">${pp(v)}</td></tr>`).join("") || `<tr><td class="mut">–</td></tr>`}</tbody></table></div>
+          <div><div class="small mut" style="margin-bottom:4px">Pasar: suku bunga Fed tersirat (futures)</div><table class="small"><tbody>${(M.fed_path || []).filter((_, i) => i % 2 === 0).map(([m, v]) => `<tr><td>${esc(m)}</td><td class="r">${pp(v)}</td></tr>`).join("") || `<tr><td class="mut">–</td></tr>`}</tbody></table></div>
+        </div>
+        ${(oe.cpi || []).length ? `<table class="small" style="margin-top:8px"><thead><tr><th>OECD</th>${oe.cpi.map(([y]) => `<th class="r">${y}</th>`).join("")}</tr></thead><tbody>
+          <tr><td>Inflasi</td>${oe.cpi.map(([, v]) => `<td class="r">${pp(v, 1)}</td>`).join("")}</tr>
+          <tr><td>Pertumbuhan PDB</td>${(oe.gdp || []).map(([, v]) => `<td class="r">${pp(v, 1)}</td>`).join("")}</tr></tbody></table>` : ""}
+        <div class="note">Proyeksi OECD diterbitkan 2× setahun, bisa sudah tertinggal dari kondisi terbaru. Futures Fed funds = ekspektasi pasar AS saat ini.</div></div></div>
+    </div>
+    <div class="stack">
+      <div class="panel"><h3>Tekanan Politik & Pasar <span class="fn">0 = tenang · 100 = tertekan</span></h3><div class="pb">
+        ${press ? `<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="big ${pcol}">${num(P.now)} <span class="mid">${esc(P.label)}</span></span><span class="mut">${P.chg20 == null ? "" : `20 hari ${P.chg20 > 0 ? "+" : ""}${num(P.chg20)} poin · `}lebih tinggi dari ${num(P.pctl)}% hari dalam 5 th</span></div>
+          <div class="gauge rev" style="margin:6px 0"><b style="left:calc(${P.now}% - 1px)"></b></div>
+          <div class="comp-bars" style="margin-top:8px;grid-template-columns:minmax(0,1fr) 110px 30px">${(P.comp || []).map((c) => `<span class="mut small" style="white-space:normal">${esc(c.lab)}</span><div class="bar"><span style="width:${Math.max(2, c.pct || 0)}%;background:${c.pct >= 70 ? COL.down : c.pct <= 30 ? COL.up : "#777"}"></span></div><b class="r">${c.pct == null ? "–" : num(c.pct)}</b>`).join("")}</div>
+          <div class="chart sm" id="mk-c2" style="margin-top:8px"></div>
+          <div class="note">Indeks = rata-rata persentil komponen (rupiah, kinerja saham Indonesia vs pasar berkembang, volatilitas IHSG${P.news_start ? `, dan sejak ${fmtD(P.news_start)} nada & ketidakpastian berita politik` : ""}). Angka 80 = lebih tertekan dari 80% hari pembanding. Ini ukuran suasana, bukan ramalan.</div>
+          ${(P.heads || []).length ? `<div class="small mut" style="margin:8px 0 2px">Berita politik yang paling menekan (terbaru)</div>${P.heads.map((n) => newsItem({ ...n, tickers: [] })).join("")}` : ""}` : `<span class="mut">Belum tersedia.</span>`}
+      </div></div>
+      <div class="panel"><h3>Rupiah, Yield AS & Komoditas <span class="fn">1 bulan · 1 tahun</span></h3><div class="pb macro" style="grid-template-columns:auto auto 90px auto auto">
+        ${mrow("usdidr", "USD/IDR", 0)}${mrow("us10y", "Yield AS 10 th", 2, "%")}${mrow("oil", "Minyak", 2)}${mrow("gold", "Emas", 0)}</div>
+        <div class="note">USD/IDR naik = rupiah melemah (diwarnai merah).</div></div>
+      <div class="panel"><h3>Sumber</h3><div class="pb small"><dl class="kv">${Object.entries(M.src || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}<dt>Dibuat</dt><dd>${esc(M.asof || "")}</dd></dl>
+        ${(M.warn || []).length ? `<div class="note down">${M.warn.map(esc).join(" · ")}</div>` : ""}</div></div>
+    </div></div>`;
+  if (bi.hist && bi.hist.length) {
+    const c = mkChart($("#mk-c1"), S.charts, { localization: { priceFormatter: (x) => num(x, 2) + "%" } });
+    c.addLineSeries({ color: COL.s1, lineWidth: 2, lineType: 1, priceLineVisible: false }).setData(bi.hist.map(([m, v]) => ({ time: ym1(m), value: v })));
+    if (fed.hist) c.addLineSeries({ color: COL.s2, lineWidth: 2, lineType: 1, priceLineVisible: false }).setData(fed.hist.map(([m, v]) => ({ time: ym1(m), value: v })));
+    if (inf.hist) c.addLineSeries({ color: COL.s3, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(inf.hist.filter(([m]) => m >= bi.hist[0][0]).map(([m, v]) => ({ time: ym1(m), value: v })));
+    c.timeScale().fitContent();
+  }
+  if (press && P.hist && P.hist.length) {
+    const c2 = mkChart($("#mk-c2"), S.charts);
+    c2.addBaselineSeries({ baseValue: { type: "price", price: 50 }, topLineColor: COL.down, bottomLineColor: COL.up, topFillColor1: "rgba(240,71,79,.25)", topFillColor2: "rgba(240,71,79,0)",
+      bottomFillColor1: "rgba(46,189,107,0)", bottomFillColor2: "rgba(46,189,107,.2)", lineWidth: 2, priceLineVisible: false }).setData(P.hist.map(([d, v]) => ({ time: d, value: v })));
+    c2.timeScale().fitContent();
+  }
+}
 /* ================= F3 SENT · arah narasi berita ================= */
 const TOPICS = [      // sama dengan engine/narasi.py
   ["bunga", "Suku bunga & inflasi", ["bi rate", "bi-rate", "suku bunga", "bunga acuan", "bank indonesia", "the fed", "fed ", "fomc", "inflasi", "inflation", "yield", "obligasi", "sbn", "srbi", "rate cut", "rate hike", "interest rate"]],
@@ -680,6 +761,7 @@ function vHelp(root) {
     <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen.</p>
     <h4>F2 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
     <h4>F3 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
+    <h4>F4 · MAKRO — Suku bunga & tekanan politik</h4><p>BI Rate, Fed funds, selisihnya, inflasi vs sasaran (BIS); arah BI Rate 3 bulan dari 5 pendorong (inflasi, rupiah, arah Fed, selisih BI−Fed, arah BI) yang diuji mundur sejak 2008; proyeksi OECD & ekspektasi pasar untuk Fed; indeks tekanan politik & pasar 0–100 (rupiah, saham Indonesia vs pasar berkembang, volatilitas IHSG, nada & ketidakpastian berita politik).</p>
     <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
     <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
     <h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split.</p>
@@ -693,8 +775,8 @@ function vHelp(root) {
     <div class="panel"><h3>Sumber Data & Update</h3><div class="pb"><dl class="kv">${Object.entries(d.meta.sources).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}
       ${d.meta.universe ? `<dt>Universe</dt><dd>${d.meta.universe.total} saham BEI · ${d.meta.universe.liquid} likuid (dinilai model)</dd><dt>Refresh harga</dt><dd>${esc(d.meta.universe.refresh || "")}</dd>` : ""}<dt>Dibuat</dt><dd>${esc(d.meta.generated_at)}</dd><dt>Versi</dt><dd>${esc(d.meta.version)}</dd><dt>Chart</dt><dd><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></dd></dl>
       <p class="note">Update otomatis via GitHub Actions tiap ±30 menit saat jam bursa + final setelah penutupan. Halaman mengecek data baru tiap 5 menit.</p></div></div>
-    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 · F2 · F3 · F5</dt><dd>Pasar · Portofolio · Narasi · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
-      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>PORT · SENT · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
+    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 · F2 · F3 · F4 · F5</dt><dd>Pasar · Portofolio · Narasi · Makro · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
+      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
       <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio & jurnal disimpan di browser ini saja.</p></div></div>
     <div class="callout red">Bukan rekomendasi investasi. Model kuantitatif bisa salah, terutama saat rezim berubah, saham digoreng, atau ada aksi korporasi. Selalu cek ulang sebelum order dan pakai manajemen risiko.</div>
   </div></div>`;
