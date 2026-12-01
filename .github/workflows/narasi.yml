@@ -23,15 +23,21 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Ambil berita mundur (Google News, jendela 3 hari)
-        run: python -m engine.narasi --backfill ${{ github.event.inputs.days || '365' }}
-      - name: Simpan histori & perbarui dashboard
+        run: python -m engine.narasi --backfill ${{ github.event.inputs.days || '365' }} --out /tmp/narasi_bf.json
+      - name: Gabungkan ke histori & perbarui dashboard
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "idxq-bot"
           git config user.email "idxq-bot@users.noreply.github.com"
-          git add track/narasi.json
-          git diff --cached --quiet && exit 0
-          git commit -q -m "Histori narasi berita (isi mundur)"
-          for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q && break; sleep 5; done
+          ok=0
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            python -m engine.narasi --merge /tmp/narasi_bf.json
+            git add track/narasi.json
+            if git diff --cached --quiet; then ok=1; break; fi
+            git commit -q -m "Histori narasi berita (isi mundur)" && git push -q origin HEAD:main && { ok=1; break; }
+            sleep 7
+          done
+          [ "$ok" = 1 ] || { echo "gagal menyimpan histori"; exit 1; }
           gh workflow run update.yml --ref main

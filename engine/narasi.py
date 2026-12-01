@@ -111,9 +111,22 @@ def _load(p: Path) -> dict:
         return {}
 
 
-def backfill(days=365, step=3, pause=1.0):
-    H = _load(HIST)
+def merge(src: Path):
+    """Gabungkan hasil isi-mundur ke track/narasi.json tanpa menimpa hari yang sudah ada."""
+    B, H = _load(Path(src)), _load(HIST)
     H.setdefault("days", {})
+    n0 = len(H["days"])
+    for d, v in (B.get("days") or {}).items():
+        H["days"].setdefault(d, v)
+    H["days"] = dict(sorted(H["days"].items()))
+    H["method"] = B.get("method") or H.get("method")
+    HIST.parent.mkdir(parents=True, exist_ok=True)
+    HIST.write_text(json.dumps(H, separators=(",", ":")))
+    log.info("merge: %d -> %d hari", n0, len(H["days"]))
+
+
+def backfill(days=365, step=3, pause=1.0, out: Path | None = None):
+    H = {"days": {}}
     today = datetime.now(WIB).date()
     end = today - timedelta(days=1)
     d0 = today - timedelta(days=days)
@@ -131,8 +144,9 @@ def backfill(days=365, step=3, pause=1.0):
         time.sleep(pause * random.uniform(0.5, 1.5))
     H["days"] = dict(sorted(H["days"].items()))
     H["method"] = "Google News RSS (id-ID), 6 kueri topik, jendela 3 hari, skor kamus kata keuangan"
-    HIST.parent.mkdir(parents=True, exist_ok=True)
-    HIST.write_text(json.dumps(H, separators=(",", ":")))
+    out = Path(out) if out else HIST
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(H, separators=(",", ":")))
     log.info("SELESAI: %d hari tersimpan (%d permintaan)", len(H["days"]), n_req)
 
 
@@ -196,8 +210,13 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     ap = argparse.ArgumentParser()
     ap.add_argument("--backfill", type=int, default=365)
+    ap.add_argument("--out", help="tulis hasil isi-mundur ke file ini (bukan langsung ke track/narasi.json)")
+    ap.add_argument("--merge", help="gabungkan file hasil isi-mundur ke track/narasi.json")
     a = ap.parse_args(argv)
-    backfill(a.backfill)
+    if a.merge:
+        merge(a.merge)
+    else:
+        backfill(a.backfill, out=a.out)
 
 
 if __name__ == "__main__":
