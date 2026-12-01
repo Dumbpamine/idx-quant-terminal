@@ -257,6 +257,14 @@ Hasil data 2026-11-25 (104 saham likuid):
 - Yang unggul jelas dengan riwayat ≥ 4 tahun dan momentum benar-benar trading: PANI, DSSA, ARCI, BRPT, DEWA, TPIA, ANTM, RAJA, BRMS (MEDC, TAPG, ENRG unggul CAGR tapi Calmar momentum lebih baik).
 - Catatan: ini perbandingan per saham. Momentum dirancang sebagai portofolio 8 posisi lintas saham (CAGR 22,2%, Calmar 0,99); satu saham saja membuatnya sering diam di kas. Hasil ini bukan alasan mengganti SIGNAL.
 
+## Evaluasi menyeluruh (Des 2026)
+
+`python -m engine.evalm --cache .cache/panels.pkl` (workflow **Evaluasi Model**; hasil di log `EVL|` + artefak `eval.json`). Data s/d 2026-12-01.
+- **Model sinyal** (10 th, Rp10 jt): CAGR 21,5%, DD −23,2%, Sharpe 0,97 vs IHSG 0,5% / −46,3%. Di persentil 100 dari 30 placebo pilihan acak (aturan gerbang, stop & sizing sama; median acak 5–8,5%). Alfa CAPM 16,6%/th (t 2,8), tetap 15,3% (t 2,7) setelah faktor WML; momentum 12-1 sederhana top-8 justru −8%/th (DD −84%). Tahan slippage 0,5%/sisi (16,0%) dan eksekusi telat 1 hari (23,2%). Bootstrap blok: CAGR 5–95% 8,5–36,6%, DD 5–95% −17…−40%. Deflated Sharpe (±800 uji) 52–95% tergantung asumsi.
+- Kelemahan: laba terkonsentrasi (10 trade terbaik = 77% laba bersih; 2021 +97% & 2025 +123%; tanpa 5 saham penyumbang terbesar CAGR 13,3%), menang 34% dengan rugi beruntun s/d 13, modal Rp10 jt kehilangan ±4 poin CAGR karena pembulatan lot (Rp50 jt: 25,4%), kapasitas ±Rp1 M. Per 1 Des 2026: DD −20,6%, gerbang tertutup 181 hari bursa (rekor 186), track record live belum ada trade.
+- Kepekaan: 16 tetangga CAGR 15,4–32,0% (median 21,4%); 3/16 lebih baik di dua paruh (skor ≥ 65, risiko 1,25%, stop awal 1,5 ATR) — sejalan dengan peluang kebetulan, belum diubah.
+- **QM per saham**: median CAGR −2,8% vs tahan terus +5,5%; **lebih buruk dari timing acak** dengan paparan & lama pegang sama (persentil median 33, z −3,3); biaya ±1,8 poin/th; saham yang menang di paruh 1 tidak cenderung menang lagi (korelasi −0,29). IC skor QM +0,06 tapi return per kelompok skor tidak naik bertahap. Model yang arahnya benar di dua paruh: alfa, perilaku harga, drawdown, Kelly rencana; terbalik: volatilitas, sisi turun, HMM, lompatan, likuiditas.
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.
