@@ -9,14 +9,11 @@ const S = {
   dtab: "gp", fund: null, mapColor: "chg", mapSize: "val",
 };
 const VIEWS = [
-  ["mkt", "F1", "MKT", "Pasar"], ["flow", "F2", "FLOW", "Money Flow"], ["signal", "F3", "SIGNAL", "Sinyal"],
-  ["porto", "F4", "PORT", "Portofolio"], ["news", "F5", "SENT", "Sentimen & Peluang"], ["btest", "F6", "BTEST", "Backtest"],
-  ["help", "F7", "HELP", "Metode"], ["map", "F8", "MAP", "Heatmap"], ["watch", "F9", "WATCH", "Watchlist & Alert"],
-  ["scr", "F10", "EQS", "Screener"], ["pad", "LP", "PANEL", "Layar multi-panel"], ["comp", "COMP", "BANDING", "Bandingkan saham"],
-  ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"], ["evts", "EVTS", "KALENDER", "Kalender event"],
-  ["upd", "UPD", "UPDATE", "Riwayat update"],
+  ["mkt", "F1", "MKT", "Pasar"], ["porto", "F2", "PORT", "Portofolio & risiko"], ["news", "F3", "SENT", "Arah narasi berita"],
+  ["map", "F5", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
+  ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
-const DTABS = [["gp", "GP", "Chart & rencana trade"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
+const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
 const COL = { up: "#2ebd6b", down: "#f0474f", s1: "#cf7d0e", s2: "#2e8fd0", s3: "#d0559a", grid: "#141414", text: "#8c8c8c", line: "#222" };
 const SIGCLS = { "STRONG BUY": "SB", BUY: "BUY", HOLD: "HOLD", REDUCE: "REDUCE", EXIT: "EXIT", AVOID: "AVOID" };
 const SIGRANK = { "STRONG BUY": 0, BUY: 1, HOLD: 2, REDUCE: 3, EXIT: 4, AVOID: 5 };
@@ -83,7 +80,7 @@ function applyData(d, first) {
   S.d = d;
   if (d.fund) S.fund = normFund(d.fund);
   if (changed) {
-    evalAlerts(); jrAlerts();
+    jrAlerts();
     renderChrome();
     route();
     if (!first) toast("Data diperbarui " + d.meta.generated_at.slice(11, 16) + " WIB");
@@ -151,7 +148,7 @@ function renderChrome() {
   const ih = S.d.market.ihsg;
   $("#tape").innerHTML = `<span><b>IHSG</b>${num(ih.last, 2)} <i class="${cls(ih.chg_pct)}">${pct(ih.chg_pct, 2)}</i></span>` + items + items;
   $("#nav").innerHTML = VIEWS.map(([id, k, code, lab]) =>
-    `<button data-view="${id}" class="${S.view === id ? "on" : ""}" title="${lab} (${k})"><span class="k">${k}</span>${code}${id === "watch" && unseen() ? `<span class="badge">${unseen()}</span>` : ""}</button>`).join("");
+    `<button data-view="${id}" class="${S.view === id ? "on" : ""}" title="${lab} (${k})"><span class="k">${k}</span>${code}</button>`).join("");
   { const on = $("#nav button.on"); if (on) { const n = $("#nav"), l = on.offsetLeft - n.offsetLeft, r = l + on.offsetWidth;
       if (l < n.scrollLeft || r > n.scrollLeft + n.clientWidth) n.scrollLeft = Math.max(0, l - 24); } }
   tick();
@@ -202,7 +199,7 @@ function renderView(keep) {
   const y = window.scrollY;
   disposeCharts(S.charts);
   $$("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
-  const v = { mkt: vMkt, flow: vFlow, signal: vSignal, porto: vPorto, news: vNews, btest: vBtest, help: vHelp, map: vMap, watch: vWatch, scr: vScr, pad: vPad, comp: vComp, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
+  const v = { mkt: vMkt, porto: vPorto, news: vNews, makro: typeof vMakro === "function" ? vMakro : vMkt, help: vHelp, map: vMap, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
   $("#view").innerHTML = "";
   v($("#view"));
   window.scrollTo(0, keep ? y : 0);
@@ -219,7 +216,6 @@ function scopeBar() {
   return `<button data-liq="1" class="${S.liq ? "on" : ""}">Likuid saja ${liq}</button><button data-liq="0" class="${!S.liq ? "on" : ""}">Semua saham ${S.d.stocks.length}</button>
     <input id="q" placeholder="Cari kode / nama" value="${esc(S.q)}" autocomplete="off" spellcheck="false">`;
 }
-const moreBar = (n) => (n > S.cap ? `<div class="filters" style="margin-top:8px"><button data-more>Tampilkan ${Math.min(300, n - S.cap)} lagi · ${n - S.cap} tersisa</button></div>` : "");
 function disposeCharts(arr) { while (arr.length) { try { arr.pop().remove(); } catch { /* sudah dihapus */ } } }
 
 /* ---------------- chart helpers ---------------- */
@@ -271,7 +267,7 @@ function vMkt(root) {
         <div class="heat">${m.sectors.map((s) => {
           const a = Math.min(1, Math.abs(s.nf5) / maxSec);
           const bg = s.nf5 >= 0 ? `rgba(30,150,80,${0.15 + a * 0.6})` : `rgba(210,50,60,${0.15 + a * 0.6})`;
-          return `<div class="cell" style="background:${bg}" data-fsec="${esc(s.sector)}" title="Klik: filter tabel flow">
+          return `<div class="cell" style="background:${bg}" data-fsec="${esc(s.sector)}" title="Klik: buka heatmap">
             <div class="s">${esc(s.sector)}</div><div class="v">${rp(s.nf5)}</div>
             <div class="m">20H ${rp(s.nf20)} · 5H ${pct(s.ret5)} · Akum ${s.acc}/${s.n}</div></div>`;
         }).join("")}</div></div></div>
@@ -283,15 +279,7 @@ function vMkt(root) {
       </div>
     </div>
     <div class="stack">
-      <div class="panel"><h3>Sinyal Hari Ini <span class="fn" data-view="signal" style="cursor:pointer">F3 ▸</span></h3><div class="pb">
-        ${gateBox()}
-        <div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px">
-          <div class="tile"><div class="l">Strong Buy</div><div class="v up">${sc["STRONG BUY"]}</div></div>
-          <div class="tile"><div class="l">Buy</div><div class="v up">${sc.BUY}</div></div>
-          <div class="tile"><div class="l">Exit</div><div class="v down">${sc.EXIT}</div></div></div>
-        <table><tbody>${d.stocks.filter((s) => s.signal === "STRONG BUY" || s.signal === "BUY").slice(0, 7).map((s) =>
-          `<tr data-t="${s.ticker}"><td class="tk">${s.ticker}</td><td>${sig(s.signal)}</td><td class="r">${num(s.last)}</td><td style="width:90px">${scoreBar(s.scores.composite)}</td></tr>`).join("") || `<tr><td class="mut">Tidak ada sinyal beli.</td></tr>`}</tbody></table>
-      </div></div>
+      <div class="panel"><h3>Event Terdekat <span class="fn" data-view="evts" style="cursor:pointer">KALENDER ▸</span></h3><div class="pb" id="mkt-evts"><span class="mut">Memuat…</span></div></div>
       <div class="panel"><h3>Makro & Global</h3><div class="pb macro">${m.macro.map((x) =>
         `<span class="amb">${esc(x.name)}</span><span class="r">${num(x.last, x.last < 100 ? 2 : 0)}</span>${spark(x.spark)}<span class="${cls(x.chg_pct)} r">${pct(x.chg_pct, 2)}</span>`).join("")}</div></div>
       <div class="panel"><h3>Sentimen Pasar <span class="fn">${esc(S.d.sentiment.method || "")}</span></h3><div class="pb">
@@ -319,6 +307,16 @@ function vMkt(root) {
   const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> IHSG <b>${num(ih.series[i], 2)}</b><i style="background:${COL.s2}"></i>MA50 ${num(ih.ma50[i])}<i class="dash" style="color:${COL.s3}"></i>MA200 ${num(ih.ma200[i])}`; };
   setLg(n - 1);
   c.subscribeCrosshairMove((p) => { const i = p && p.time ? dates.indexOf(p.time) : -1; setLg(i >= 0 ? i : n - 1); });
+  loadFund().then((F0) => { const box = $("#mkt-evts"); if (!box || S.view !== "mkt") return; box.innerHTML = mktEvents((F0 && F0.items) || {}); });
+}
+function mktEvents(items) {     // 14 hari ke depan: ex-dividen & perkiraan rilis laporan
+  const td = todayStr(), end = addD(td, 14), ev = [];
+  Object.entries(items).forEach(([t, f]) => { const s = stock(t); if (!s) return; const c = f.cal || {};
+    const x = [c.exdiv, f.exdiv].filter((d) => d && d >= td && d <= end).sort()[0]; if (x) ev.push([x, s, "ex-dividen"]);
+    (c.earn || []).filter((d) => d >= td && d <= end).slice(0, 1).forEach((d) => ev.push([d, s, "rilis laporan"])); });
+  ev.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (b[1].flow.avg_val20 || 0) - (a[1].flow.avg_val20 || 0)));
+  return ev.length ? `<table><tbody>${ev.slice(0, 9).map(([d, s, k]) => `<tr data-t="${s.ticker}"><td class="mut" style="white-space:nowrap">${fmtD(d)}</td><td class="tk">${s.ticker}</td><td>${k}</td></tr>`).join("")}</tbody></table>`
+    : `<span class="mut">Tidak ada ex-dividen / rilis laporan 14 hari ke depan di data Yahoo.</span>`;
 }
 function spark(vals) {
   const v = (vals || []).filter((x) => x != null);
@@ -337,87 +335,6 @@ function newsItem(n) {
   const title = n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title);
   return `<div class="news-item"><span class="d" style="background:${col}" title="skor ${num(n.score, 2)}"></span><div>${title}
     <div class="meta">${esc(n.source)} · ${ago(n.ts)} lalu · skor <span class="${cls(n.score)}">${n.score > 0 ? "+" : ""}${num(n.score, 2)}</span> ${n.tickers.map((t) => `<span class="chip" data-t="${t}" style="cursor:pointer">${t}</span>`).join("")}</div></div></div>`;
-}
-
-/* ================= F2 FLOW ================= */
-function vFlow(root) {
-  const d = S.d, fa = d.meta.foreign_available;
-  const secs = ["ALL", ...new Set(d.stocks.map((s) => s.sector))];
-  const cols = [
-    ["ticker", "Ticker"], ["sector", "Sektor"], ["last", "Harga", 1], ["chg_pct", "%Hari", 1], ["value", "Nilai Rp", 1],
-    ["nf1", "Flow 1H", 1], ["nf5", "Flow 5H", 1], ["nf20", "Flow 20H", 1], ["nf60", "Flow 60H", 1], ["accdays", "Hari Inflow", 1], ["prem", "vs Modal", 1], ["absb", "Serapan", 1],
-    ...(fa ? [["fnet5", "Asing 5H", 1]] : []),
-    ["cmf", "CMF", 1], ["mfi", "MFI", 1], ["volratio", "Vol x", 1], ["status", "Status"], ["flowscore", "Skor Flow"],
-  ];
-  const val = (s, k) => ({ ticker: s.ticker, sector: s.sector, last: s.last, chg_pct: s.chg_pct, value: s.flow.value, nf1: s.flow.nf1, nf5: s.flow.nf5,
-    nf20: s.flow.nf20, nf60: s.flow.nf60, accdays: s.flow.accdays, prem: s.fx ? s.fx.prem : null, absb: s.fx ? s.fx.absb : null, fnet5: s.flow.fnet5, cmf: s.flow.cmf, mfi: s.flow.mfi, volratio: s.flow.volratio, status: s.flow.status, flowscore: s.scores.flow }[k]);
-  const [sk, sd] = S.sort.flow;
-  let rows = pool().filter((s) => S.fsec === "ALL" || s.sector === S.fsec);
-  rows.sort((a, b) => { const x = val(a, sk), y = val(b, sk); return (typeof x === "string" ? x.localeCompare(y) : (x ?? -1e18) - (y ?? -1e18)) * sd; });
-  const total = rows.length; rows = rows.slice(0, S.cap);
-  const mx = Math.max(...d.stocks.map((s) => Math.abs(s.flow.nf20 || 0)), 1);
-  const secMax = Math.max(...d.market.sectors.map((s) => Math.abs(s.nf20 || 0)), 1);
-  root.innerHTML = `
-  <div class="grid g21">
-    <div class="panel"><h3>Money Flow Monitor <span class="fn">${fa ? "flow OHLCV + foreign BEI" : "estimasi flow = CLV × nilai transaksi"}</span></h3><div class="pb">
-      <div class="filters">${scopeBar()}</div>
-      <div class="filters">${secs.map((s) => `<button data-fsec="${esc(s)}" class="${S.fsec === s ? "on" : ""}">${s === "ALL" ? "Semua sektor" : esc(s)}</button>`).join("")}</div>
-      <div class="tw"><table><thead><tr>${cols.map(([k, l, r]) => `<th data-sort="flow:${k}" class="${r ? "r" : ""} ${sk === k ? "sorted" + (sd > 0 ? " asc" : "") : ""}">${l}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((s) => `<tr data-t="${s.ticker}"><td class="tk">${s.ticker}</td><td class="mut">${esc(s.sector)}</td>
-        <td class="r">${num(s.last)}</td><td class="r ${cls(s.chg_pct)}">${pct(s.chg_pct)}</td><td class="r">${rp(s.flow.value, false)}</td>
-        <td class="r ${cls(s.flow.nf1)}">${rp(s.flow.nf1)}</td><td class="r ${cls(s.flow.nf5)}">${rp(s.flow.nf5)}</td>
-        <td class="r ${cls(s.flow.nf20)}"><div style="display:flex;gap:6px;align-items:center;justify-content:flex-end">${rp(s.flow.nf20)}<div style="width:60px">${divBar(s.flow.nf20, mx)}</div></div></td>
-        <td class="r ${cls(s.flow.nf60)}">${rp(s.flow.nf60)}</td><td class="r ${s.flow.accdays >= 0.58 ? "up" : s.flow.accdays <= 0.42 ? "down" : ""}">${s.flow.accdays == null ? "–" : num(s.flow.accdays * 100) + "%"}</td>
-        <td class="r ${cls(s.fx && s.fx.prem)}" title="Harga dibanding perkiraan modal rata-rata pemegang">${s.fx && s.fx.prem != null ? pct(s.fx.prem, 0) : "–"}</td>
-        <td class="r ${cls(s.fx && s.fx.absb)}" title="Hari serapan beli − serapan jual, 20 hari">${s.fx && s.fx.absb != null ? (s.fx.absb > 0 ? "+" : "") + num(s.fx.absb) : "–"}</td>
-        ${fa ? `<td class="r ${cls(s.flow.fnet5)}">${rp(s.flow.fnet5)}</td>` : ""}
-        <td class="r ${cls(s.flow.cmf)}">${num(s.flow.cmf, 2)}</td><td class="r">${num(s.flow.mfi)}</td><td class="r ${s.flow.volratio >= 1.5 ? "amb" : ""}">${num(s.flow.volratio, 1)}x</td>
-        <td class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : "mut"}">${s.flow.status}</td>
-        <td style="width:110px">${scoreBar(s.scores.flow)}</td></tr>`).join("") || `<tr><td colspan="18" class="mut">Tidak ada saham yang cocok.</td></tr>`}</tbody></table></div>${moreBar(total)}
-      <div class="note">Skor Flow = peringkat <b>akumulasi</b> di antara saham likuid: net flow 20H & 60H, CMF 20H & 60H, OBV 60H, nilai transaksi hari naik ÷ hari turun (50H), dan porsi hari dengan net inflow (60H). Hari Inflow = persentase hari dalam 60 hari bursa terakhir yang ditutup dengan net inflow.</div>
-    </div></div>
-    <div class="stack">
-      <div class="panel"><h3>Net Flow Sektor 20H</h3><div class="pb">
-        ${d.market.sectors.slice().sort((a, b) => b.nf20 - a.nf20).map((s) => `<div style="display:grid;grid-template-columns:150px 1fr 80px;gap:6px;align-items:center;padding:2px 0;cursor:pointer" data-fsec="${esc(s.sector)}">
-          <span class="mut">${esc(s.sector)}</span>${divBar(s.nf20, secMax)}<span class="r ${cls(s.nf20)}">${rp(s.nf20)}</span></div>`).join("")}
-      </div></div>
-      <div class="panel"><h3>Cara Membaca</h3><div class="pb small">
-        <p><b class="amb">Flow (Rp)</b> = Σ CLV × harga × volume. CLV +1 bila close di high (pembeli agresif), −1 bila di low. Ini <i>estimasi</i> arah uang dari OHLCV, bukan data broker summary.</p>
-        <p><b class="amb">CMF</b> &gt; +0,05 = tekanan beli dominan 20 hari; &lt; −0,05 = tekanan jual. <b class="amb">MFI</b> = RSI berbobot volume (&gt;80 jenuh beli).</p>
-        <p><b class="amb">AKUMULASI</b> = CMF &gt; 0,05 + flow 20H positif + OBV naik. <b class="amb">DISTRIBUSI</b> kebalikannya.</p>
-        <p><b class="amb">Vol x</b> = nilai transaksi 5H ÷ rata-rata 60H. &gt;1,5x = ada perhatian/aksi besar.</p>
-        ${fa ? "" : `<p class="mut">Data foreign flow BEI tidak tersedia pada run ini (situs BEI memblokir akses otomatis). Kolom asing muncul otomatis bila berhasil diambil.</p>`}
-      </div></div>
-    </div>
-  </div>`;
-}
-
-/* ================= F3 SIGNAL ================= */
-
-// ---- peluang historis (frekuensi kejadian serupa; engine/prob.py) ----
-const PROBROWS = [["up5", "Naik dalam 5 hari"], ["up20", "Naik dalam 20 hari"], ["up60", "Naik dalam 60 hari"], ["tp1", "Kena TP1 sebelum stop"], ["tp2", "Kena TP2 sebelum stop"]];
-function probBlock(s) {
-  const P = S.d.market.prob; if (!P || !s.prob || !P.states[s.prob.st]) return "";
-  const st = P.states[s.prob.st], base = P.states.all || {};
-  const rows = PROBROWS.filter(([k]) => st[k] != null).map(([k, l]) => {
-    const v = st[k], b = base[k], dlt = b != null ? v - b : null, y = st.yrs && st.yrs[k];
-    return `<span class="mut">${l}</span><div class="bar" title="Garis = rata-rata semua saham likuid (${pct(b, 0).replace("+", "")})"><span style="width:${v * 100}%;background:${dlt == null || Math.abs(dlt) < 0.01 ? "#888" : dlt > 0 ? COL.up : COL.down}"></span>${b != null ? `<i style="position:absolute;left:${b * 100}%;top:-2px;bottom:-2px;border-left:2px solid #ffa028"></i>` : ""}</div><b class="r">${Math.round(v * 100)}%</b><span class="r small ${dlt > 0.005 ? "up" : dlt < -0.005 ? "down" : "mut"}">${dlt == null ? "" : (dlt >= 0 ? "+" : "") + Math.round(dlt * 100) + " poin"}${y ? ` · ${y[0]}/${y[1]} thn` : ""}</span>`; }).join("");
-  return `<div class="panel"><h3>Peluang Historis <span class="fn">kondisi sinyal ${esc(st.label)} · ${num(st.n)} kejadian sejak ${esc(P.since.slice(0, 4))}</span></h3><div class="pb">
-    <div class="probg">${rows}</div>
-    <div class="small mut" style="margin-top:8px">Persentase = berapa kali saham BEI likuid dengan sinyal sama berakhir naik / kena target lebih dulu dari stop (target & stop sesuai rencana di atas, ${P.window} hari bursa). Garis amber = rata-rata semua saham; "x/y thn" = berapa tahun sinyal ini lebih baik dari rata-rata. Rata-rata return 60 hari: ${pct(st.r60, 1)} (median ${pct(st.m60, 1)}). Frekuensi masa lalu, bukan kepastian; dihitung dari harga penutupan hari sinyal.</div>
-  </div></div>`;
-}
-function probTable() {
-  const P = S.d.market.prob; if (!P) return "";
-  const b = P.states.all || {}, cell = (r, k) => { const v = r[k]; if (v == null) return "<td class=r>—</td>"; const d = b[k] != null && r !== b ? v - b[k] : 0;
-    return `<td class="r ${d > 0.005 ? "up" : d < -0.005 ? "down" : ""}">${Math.round(v * 100)}%</td>`; };
-  return `<div class="panel"><h3>Peluang Historis per Sinyal <span class="fn">semua saham likuid BEI sejak ${esc(P.since.slice(0, 4))} · stop ${P.plan.sl_atr}×ATR, TP1 ${P.plan.tp1_r}R, TP2 ${P.plan.tp2_r}R, ${P.window} hari</span></h3><div class="pb">
-    <div class="tw"><table><thead><tr><th>Kondisi</th><th class="r">Kejadian</th><th class="r">Naik 5H</th><th class="r">Naik 20H</th><th class="r">Naik 60H</th><th class="r">TP1 dulu</th><th class="r">TP2 dulu</th><th class="r">Rata-rata 60H</th><th class="r">Median 60H</th></tr></thead><tbody>
-    ${["strong", "buy", "none", "exit", "all"].filter((k) => P.states[k]).map((k) => { const r = P.states[k];
-      return `<tr${k === "all" ? ' style="border-top:1px solid #444"' : ""}><td class="b">${esc(r.label)}</td><td class="r mut">${num(r.n)}</td>${cell(r, "up5")}${cell(r, "up20")}${cell(r, "up60")}${cell(r, "tp1")}${cell(r, "tp2")}<td class="r">${pct(r.r60, 1)}</td><td class="r">${pct(r.m60, 1)}</td></tr>`; }).join("")}
-    </tbody></table></div>
-    <div class="small mut" style="margin-top:6px">Hijau/merah = di atas/di bawah rata-rata semua saham. Peluang naik di bawah 50% itu normal di BEI: banyak saham turun pelan, untungnya datang dari kenaikan yang lebih besar daripada kerugian yang dipotong stop.</div>
-  </div></div>`;
 }
 
 /* ================= UPD · Riwayat update ================= */
@@ -441,171 +358,164 @@ async function vUpd(root) {
     <div class="small mut" style="margin-top:8px">${esc(CHLOG.note || "")} Detail teknis & hasil riset lengkap ada di README repo.</div>
   </div></div>`;
 }
-const sxCell = (s) => { const x = s.sx; if (!x) return `<td class="r mut">–</td>`; const hot = (x.extp || 0) >= 90 && (x.ext || 0) >= 2;
-  return `<td class="r" title="Skor sentimen per saham (PCA, 0 = paling dingin, 100 = paling panas) — gambaran, bukan prediksi${hot ? "; sering melonjak ekstrem (pola gorengan, historis tertinggal 60 hari)" : ""}${x.q1 ? "; kuintil terdingin (historis tertinggal)" : ""}"><b style="color:${x.sc >= 80 ? "#ffa028" : x.sc <= 20 ? "#4aa3e8" : "#c8c8c8"}">${num(x.sc, 0)}</b>${hot ? ' <span class="down">⚡</span>' : ""}</td>`; };
-const qmCell = (s) => { const q = s.qms; if (!q) return `<td class="r mut">–</td>`;
-  return `<td class="r qmc" title="Ringkasan model kuant: ${q.p} positif · ${q.n} netral · ${q.m} negatif (modal default; klik saham → tab QM)"><b class="${q.sc > 0 ? "up" : q.sc < 0 ? "down" : "mut"}">${q.sc > 0 ? "+" : ""}${q.sc}</b> <span class="qmmini"><i style="width:${q.p * 4}px;background:${COL.up}"></i><i style="width:${q.n * 4}px;background:#555"></i><i style="width:${q.m * 4}px;background:${COL.down}"></i></span></td>`; };
-function vSignal(root) {
-  const d = S.d, cf = d.config.signal;
-  const opts = ["ALL", "STRONG BUY", "BUY", "HOLD", "REDUCE", "EXIT", "AVOID"];
-  let rows = pool(S.fsig === "AVOID").filter((s) => S.fsig === "ALL" || (S.fsig === "HELD" ? isHeld(s) : S.fsig === "CAND" ? isCand(s) : s.signal === S.fsig));
-  const nCand = d.stocks.filter(isCand).length;
-  const [sk, sd] = S.sort.signal;
-  const key = (s) => ({ rank: SIGRANK[s.signal] * 1000 - (s.scores.composite || 0), pass: (s.checks || []).filter((c) => c.ok).length, ticker: s.ticker, comp: s.scores.composite, flow: s.scores.flow,
-    qm: s.qms ? s.qms.sc * 100 + s.qms.p : null, sx: s.sx ? s.sx.sc : null, mom: s.scores.momentum, trend: s.scores.trend, sent: s.scores.sentiment, time: s.scores.timing, last: s.last, rsi: s.ind.rsi, rr: s.levels.rr2 }[sk]);
-  rows.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === "string" ? x.localeCompare(y) : (x ?? -1e9) - (y ?? -1e9)) * sd; });
-  const total = rows.length; rows = rows.slice(0, S.cap);
-  const th = (k, l, r) => `<th data-sort="signal:${k}" class="${r ? "r" : ""} ${sk === k ? "sorted" + (sd > 0 ? " asc" : "") : ""}">${l}</th>`;
-  root.innerHTML = `
-  <div class="panel"><h3>Signal Board · kapan IN & EXIT <span class="fn">rezim ${d.market.regime.label} · klik baris untuk chart & rencana trade</span></h3><div class="pb">
-    ${gateBox()}
-    <div class="filters">${scopeBar()}<button data-sort="signal:qm" class="${sk === "qm" ? "on" : ""}" title="Urutkan dari ringkasan model kuant terbaik (positif − negatif)" style="margin-left:auto">Urut QM ${sk === "qm" ? (sd > 0 ? "▲ jelek→bagus" : "▼ bagus→jelek") : ""}</button></div>
-    <div class="filters">${d.market.gate && d.market.gate.held ? `<button data-fsig="HELD" class="${S.fsig === "HELD" ? "on" : ""}">DITAHAN ${d.market.gate.held}</button>` : ""}${d.stocks.some((x) => x.checks && x.checks.length) ? `<button data-fsig="CAND" class="${S.fsig === "CAND" ? "on" : ""}" title="Lolos syarat inti: skor momentum & inflow akumulasi">KANDIDAT ${nCand}</button>` : ""}${opts.map((o) => `<button data-fsig="${o}" class="${S.fsig === o ? "on" : ""}">${o === "ALL" ? "Semua sinyal" : o}${o === "ALL" ? "" : " " + (d.market.signal_count[o] || 0)}</button>`).join("")}</div>
-    <div class="tw"><table><thead><tr>${th("ticker", "Ticker")}${th("rank", "Sinyal")}${th("pass", "Syarat", 1)}${th("qm", "QM", 1)}${th("sx", "Sent", 1)}${th("comp", "Komposit")}${th("flow", "Flow", 1)}${th("mom", "Mom", 1)}${th("trend", "Trend", 1)}${th("sent", "Sent", 1)}${useTiming() ? th("time", "Timing", 1) : ""}
-      ${th("last", "Harga", 1)}<th class="r">Zona Beli</th><th class="r">Stop (close)</th><th class="r">TP1 / TP2</th>${th("rr", "R:R", 1)}${th("rsi", "RSI", 1)}<th>Belum lolos / alasan</th></tr></thead>
-    <tbody>${rows.map((s) => { const L = s.levels, buy = s.signal === "BUY" || s.signal === "STRONG BUY"; return `<tr data-t="${s.ticker}">
-      <td class="tk">${s.ticker}${s.ben && s.ben.lvl === "risk" ? ` <span class="down" title="Peringatan kualitas laba: Beneish M-score ${num(s.ben.m, 2)} (tahun buku ${esc(s.ben.y)}). Tidak memblokir sinyal — cek tab FS.">⚠</span>` : ""}</td><td>${sig(s.signal)}</td>${passCell(s)}${qmCell(s)}${sxCell(s)}<td style="width:110px">${scoreBar(s.scores.composite)}</td>
-      ${["flow", "momentum", "trend", "sentiment", "timing"].filter((k) => k !== "timing" || useTiming()).map((k) => `<td class="r" style="color:${scoreColor(s.scores[k])}">${num(s.scores[k])}${(k === "flow" && cf.min_flow_score && s.scores.flow >= cf.min_flow_score) || (k === "momentum" && cf.min_mom_score && s.scores.momentum >= cf.min_mom_score) ? ' <span class="up">✓</span>' : ""}</td>`).join("")}
-      <td class="r b">${num(s.last)} <span class="${cls(s.chg_pct)} small">${pct(s.chg_pct)}</span></td>
-      <td class="r ${buy ? "" : "dim"}">${num(L.entry_low)}–${num(L.entry_high)}</td>
-      <td class="r ${buy ? "down" : "dim"}">${num(L.sl)} <span class="small">${pct(L.sl_pct)}</span></td>
-      <td class="r ${buy ? "up" : "dim"}">${num(L.tp1)} / ${num(L.tp2)}</td><td class="r">${num(L.rr2, 1)}</td><td class="r ${s.ind.rsi >= cf.rsi_overbought ? "down" : ""}">${num(s.ind.rsi)}</td>
-      <td>${buy ? "" : failed(s).slice(0, 2).map(failChip).join("")}${s.reasons.slice(0, buy || !failed(s).length ? 2 : 1).map(chip).join("")}${s.signal === "EXIT" || s.signal === "REDUCE" ? s.reasons.filter((r) => r.s < 0).slice(0, 1).map(chip).join("") : ""}</td></tr>`; }).join("") || `<tr><td colspan="16" class="mut">Tidak ada saham yang cocok.</td></tr>`}</tbody></table></div>${moreBar(total)}
-    <div class="note">${cf.market_filter ? `Beli baru hanya saat IHSG di atas ${String(cf.market_filter).toUpperCase()}` : ""}${cf.max_atr_pct ? ` dan ATR saham ≤ ${num(cf.max_atr_pct * 100)}%/hari. ` : ". "}${cf.min_mom_score || cf.min_flow_score ? `<b>Syarat inti:</b> skor momentum ≥ ${cf.min_mom_score || 0} dan skor flow (akumulasi) ≥ ${cf.min_flow_score || 0} — tanda ✓ = lolos. Kolom <b>Syarat</b> = berapa syarat beli yang sudah lolos (semua lolos = BUY); filter <b>KANDIDAT</b> = saham yang sudah lolos dua syarat inti itu. ` : ""}STRONG BUY = komposit ≥ ${cf.strong_buy} + uptrend + flow positif ganda · BUY = komposit ≥ ${cf.buy} + uptrend + flow positif · EXIT = close &lt; trailing stop, atau tembus MA50 dengan CMF negatif, atau komposit &lt; ${cf.exit}.
-    Stop dicek di harga <b>penutupan</b> (eksekusi besok pagi) karena stop intraday rawan kena “jarum”. Zona beli = harga − 0,75×ATR s/d harga (atau MA20).</div>
-  </div></div>${probTable()}`;
-}
-function gateBox() {
-  const g = S.d.market.gate;
-  if (!g) return "";
-  return g.open
-    ? `<div class="callout" style="margin-bottom:8px;border-color:var(--up);color:#bfe8cf;background:#06120b">Gerbang beli <b>TERBUKA</b> — ${esc(g.rule)} (IHSG ${num(g.ihsg, 0)} vs ${num(g.ma, 0)}, ${pct(g.gap)}).</div>`
-    : `<div class="callout red" style="margin-bottom:8px">Gerbang beli <b>TERTUTUP</b> — IHSG ${num(g.ihsg, 0)} di bawah ${esc(g.rule.split("> ")[1])} ${num(g.ma, 0)} (${pct(g.gap)}). Model tidak membuka posisi baru sampai pasar pulih${g.held ? `; <b>${g.held} saham</b> lolos kriteria dan masuk daftar pantau (filter “DITAHAN”)` : ""}. Posisi lama tetap dijaga dengan stop.</div>`;
-}
-const isHeld = (s) => s.notes.some((n) => n.includes("DITAHAN"));
-const chk = (s, k) => (s.checks || []).find((c) => c.k === k);
-const isCand = (s) => { const m = chk(s, "mom"), f = chk(s, "flow"); return !!(m && f && m.ok && f.ok); };      // lolos syarat inti momentum + inflow
-const failed = (s) => (s.checks || []).filter((c) => !c.ok);
-const passCell = (s) => { const c = s.checks || []; if (!c.length) return `<td class="r dim">–</td>`; const n = c.filter((x) => x.ok).length;
-  return `<td class="r ${n === c.length ? "up b" : n >= c.length - 2 ? "amb" : "mut"}" title="${esc(failed(s).map((x) => "✗ " + x.t).join("\n") || "Semua syarat lolos")}">${n}/${c.length}</td>`; };
-const failChip = (c) => `<span class="chip n">✗ ${esc(c.t.replace(/ \(.*\)$/, ""))}${c.v ? " · " + esc(c.v) : ""}</span>`;
-const chip = (r) => `<span class="chip ${r.s > 0 ? "p" : r.s < 0 ? "n" : "z"}">${esc(r.t)}</span>`;
-
-/* ================= F4 PORTO ================= */
 function portDefaults() {
   const p = S.d.config.portfolio;
   return { equity: p.equity, risk: p.risk_per_trade * 100, maxpos: p.max_positions, maxw: p.max_weight * 100, maxsec: p.max_sector * 100,
     feeb: S.d.rules.fee_buy * 100, regime: true, entry: "last", buyFactor: 75, dd: 0 };
 }
-function buildPort(p) {
-  const d = S.d, lot = d.rules.lot_size, fee = p.feeb / 100;
-  const cap = p.regime ? d.market.regime.exposure : 1;
-  const maxInvest = p.equity * cap;
-  const cands = d.stocks.filter((s) => s.signal === "STRONG BUY" || s.signal === "BUY")
-    .sort((a, b) => (SIGRANK[a.signal] - SIGRANK[b.signal]) || (b.scores.composite - a.scores.composite));
-  let invested = 0; const secUsed = {}; const rows = []; const skipped = [];
-  const brake = d.config.risk && d.config.risk.dd_brake ? d.config.risk.dd_brake * 100 : null;
-  const braked = brake != null && (p.dd || 0) >= brake;
-  const maxpos = braked ? Math.max(1, Math.floor(p.maxpos / 2)) : p.maxpos;      // rem drawdown: slot separuh
-  for (const s of cands) {
-    if (rows.length >= maxpos) { skipped.push([s.ticker, braked ? "slot dipangkas (rem drawdown)" : "slot penuh"]); continue; }
-    const entry = p.entry === "low" ? s.levels.entry_low : s.levels.entry_high;
-    const sl = s.levels.sl, rps = entry - sl;
-    if (!(rps > 0)) { skipped.push([s.ticker, "entry ≤ SL"]); continue; }
-    const riskBudget = p.equity * (p.risk / 100) * (s.signal === "BUY" ? p.buyFactor / 100 : 1);
-    let sh = riskBudget / rps;
-    sh = Math.min(sh, (p.equity * p.maxw / 100) / entry);
-    sh = Math.min(sh, Math.max(0, p.equity * p.maxsec / 100 - (secUsed[s.sector] || 0)) / entry);
-    sh = Math.min(sh, Math.max(0, maxInvest - invested) / (entry * (1 + fee)));
-    const lots = Math.floor(sh / lot);
-    if (lots < 1) { skipped.push([s.ticker, entry * lot * (1 + fee) > maxInvest - invested ? "modal/eksposur habis" : "batas risiko/sektor < 1 lot"]); continue; }
-    const shares = lots * lot, value = shares * entry, cost = value * (1 + fee);
-    invested += cost; secUsed[s.sector] = (secUsed[s.sector] || 0) + value;
-    rows.push({ s, entry, sl, lots, shares, value, cost, w: value / p.equity, risk: shares * rps,
-      gain1: shares * (s.levels.tp1 - entry), gain2: shares * (s.levels.tp2 - entry) });
-  }
-  const risk = rows.reduce((a, r) => a + r.risk, 0);
-  return { rows, skipped, invested, cash: p.equity - invested, risk, heat: risk / p.equity, cap, maxInvest, secUsed, braked, maxpos, brake };
+/* ================= F2 PORT · simulasi portofolio & risiko ================= */
+const pfCfg = () => Object.assign({ items: [], equity: 100000000, win: 3, rf: 5 }, store.get("pf2", {}));
+const pfSet = (c) => store.set("pf2", c);
+function pfAdd(t) {          // saham baru: ambil sisa porsi; kalau sudah 100%, porsi lama diperkecil proporsional
+  const c = pfCfg();
+  if (c.items.some((x) => x.t === t)) { toast(t + " sudah ada di portofolio"); return; }
+  const sum = c.items.reduce((a, x) => a + (+x.w || 0), 0), n = c.items.length + 1;
+  if (sum < 99.5) c.items.push({ t, w: Math.round((100 - sum) * 10) / 10 });
+  else { c.items = c.items.map((x) => ({ t: x.t, w: Math.round(x.w * (1 - 1 / n) * 10) / 10 })); c.items.push({ t, w: Math.round((100 / n) * 10) / 10 }); }
+  pfSet(c); toast(t + " masuk portofolio");
 }
+const PX = {};
+async function pxGet(t) {
+  if (PX[t]) return PX[t];
+  const r = await fetch(`data/px/${t}.json?v=${encodeURIComponent(S.d.meta.generated_at)}`);
+  if (!r.ok) throw new Error(t + " HTTP " + r.status);
+  let j = await r.json();
+  if (j.enc) j = await decryptEnv(j, S.key);
+  return (PX[t] = j);
+}
+function eqStats(eq, rf, ppy = 252) {
+  const r = []; for (let i = 1; i < eq.length; i++) r.push(eq[i] / eq[i - 1] - 1);
+  const n = r.length, yrs = n / ppy, mu = r.reduce((a, b) => a + b, 0) / n;
+  const sd = Math.sqrt(r.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, n - 1));
+  const dn = Math.sqrt(r.reduce((a, b) => a + Math.min(0, b) ** 2, 0) / n);
+  let pk = eq[0], mdd = 0;
+  const dd = eq.map((v) => { pk = Math.max(pk, v); const d = v / pk - 1; mdd = Math.min(mdd, d); return d; });
+  const cagr = Math.pow(eq[eq.length - 1] / eq[0], 1 / yrs) - 1, vol = sd * Math.sqrt(ppy);
+  const srt = r.slice().sort((a, b) => a - b);
+  return { cagr, vol, mdd, dd, r, n, yrs, sharpe: vol > 0 ? (mu * ppy - rf) / vol : null, sortino: dn > 0 ? (mu * ppy - rf) / (dn * Math.sqrt(ppy)) : null,
+    calmar: mdd < 0 ? cagr / -mdd : null, var95: -srt[Math.floor(0.05 * n)] };
+}
+const ratioCls = (v, g, b) => (v == null ? "" : v >= g ? "up" : v < b ? "down" : "");
 function vPorto(root) {
-  const p = Object.assign(portDefaults(), store.get("port", {}));
-  const bt = S.d.backtest;
-  root.innerHTML = `
-  <div class="grid g12">
+  const c = pfCfg();
+  root.innerHTML = `<div class="grid g21">
     <div class="stack">
-      <div class="panel"><h3>Parameter Modal & Risiko</h3><div class="pb">
-        <div class="form" id="pform">
-          <label>Modal / ekuitas (Rp)<input id="p-equity" inputmode="numeric" value="${nf0.format(p.equity)}"></label>
-          <label>Risiko per posisi (% modal)<input id="p-risk" type="number" step="0.25" min="0.1" value="${p.risk}"></label>
-          <label>Maks jumlah posisi<input id="p-maxpos" type="number" min="1" max="20" value="${p.maxpos}"></label>
-          <label>Maks bobot per saham (%)<input id="p-maxw" type="number" min="5" max="100" value="${p.maxw}"></label>
-          <label>Maks bobot per sektor (%)<input id="p-maxsec" type="number" min="10" max="100" value="${p.maxsec}"></label>
-          <label>Fee beli (%)<input id="p-feeb" type="number" step="0.01" value="${p.feeb}"></label>
-          <label>Ukuran sinyal BUY vs STRONG (%)<input id="p-buyFactor" type="number" min="25" max="100" step="5" value="${p.buyFactor}"></label>
-          <label>Harga entry<select id="p-entry"><option value="last" ${p.entry === "last" ? "selected" : ""}>Harga terakhir</option><option value="low" ${p.entry === "low" ? "selected" : ""}>Bawah zona (antri limit)</option></select></label>
-          <label>Drawdown portofoliomu saat ini (%)<input id="p-dd" type="number" min="0" max="100" step="1" value="${p.dd || 0}"></label>
-          <label>Ikuti batas eksposur rezim<select id="p-regime"><option value="1" ${p.regime ? "selected" : ""}>Ya (${S.d.market.regime.label} → ${Math.round(S.d.market.regime.exposure * 100)}%)</option><option value="0" ${!p.regime ? "selected" : ""}>Tidak</option></select></label>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="p-copy">Salin rencana</button><button class="btn" id="p-reset">Reset</button></div>
+      <div class="panel"><h3>Susun Portofolio <span class="fn">pilih saham & porsinya · sisa porsi = kas</span></h3><div class="pb">
+        <div class="filters"><input id="pf-add" list="tickers" placeholder="Kode saham, mis. BBCA" autocomplete="off" spellcheck="false" style="width:170px"><button id="pf-addbtn">+ Tambah</button>
+          <span class="mut small" style="margin-left:8px">Modal Rp</span><input id="pf-eq" value="${num(c.equity)}" style="width:130px" inputmode="numeric">
+          <span class="mut small" style="margin-left:8px">Periode</span>${[1, 3, 5].map((y) => `<button data-pfwin="${y}" class="${c.win === y ? "on" : ""}">${y} th</button>`).join("")}
+          <span class="mut small" style="margin-left:8px" title="Dipakai untuk Sharpe & Sortino">Bunga bebas risiko</span><input id="pf-rf" value="${num(c.rf, 2)}" style="width:52px" inputmode="decimal"><span class="mut small">%/th</span></div>
+        <div id="pf-tbl"><span class="mut">Memuat…</span></div>
+        <div class="filters" style="margin-top:8px"><button data-pfw="eq">Bobot sama</button><button data-pfw="rp" title="Porsi dibagi menurut kebalikan volatilitas: saham yang lebih liar dapat porsi lebih kecil">Risk parity (1/volatilitas)</button><button data-pfw="clr">Kosongkan</button></div>
       </div></div>
-      <div class="panel"><h3>Referensi Kelly (dari backtest)</h3><div class="pb small">
-        <dl class="kv"><dt>Win rate</dt><dd>${pct(bt.stats.win_rate, 0).replace("+", "")}</dd><dt>Payoff (avg win / avg loss)</dt><dd>${num(bt.stats.payoff, 2)}</dd>
-        <dt>Kelly penuh</dt><dd class="${cls(bt.kelly.full)}">${pct(bt.kelly.full, 1)}</dd><dt>Half-Kelly</dt><dd>${pct(bt.kelly.half, 1).replace("+", "")}</dd></dl>
-        <div class="callout" style="margin-top:8px">${esc(bt.kelly.note)} ${bt.kelly.full <= 0 ? "Kelly ≤ 0 berarti backtest belum menunjukkan edge — pakai risiko kecil (≤0,5%) atau tunggu data live." : ""}</div>
-      </div></div>
+      <div class="panel"><h3>Nilai Portofolio vs IHSG <span class="fn">awal = 100 · bobot dijaga tetap · harga belum termasuk dividen</span></h3><div class="pb"><div class="chart" id="pf-c1"><div class="legend" id="pf-lg"></div></div></div></div>
+      <div class="panel"><h3>Drawdown <span class="fn">jarak dari nilai tertinggi sebelumnya</span></h3><div class="pb"><div class="chart sm" id="pf-c2"></div></div></div>
     </div>
-    <div class="stack" id="p-out"></div>
-  </div>`;
-  const read = () => {
-    const g = (id) => $("#p-" + id).value;
-    const q = { equity: Math.max(0, parseFloat(String(g("equity")).replace(/\./g, "").replace(/,/g, ".")) || 0), risk: +g("risk"), maxpos: +g("maxpos"), maxw: +g("maxw"),
-      maxsec: +g("maxsec"), feeb: +g("feeb"), buyFactor: +g("buyFactor"), entry: g("entry"), regime: g("regime") === "1", dd: +g("dd") || 0 };
-    store.set("port", q);
-    return q;
-  };
-  const draw = () => drawPort(read());
-  $("#pform").addEventListener("input", draw);
-  $("#p-equity").addEventListener("blur", (e) => { const v = read().equity; e.target.value = nf0.format(v); });
-  $("#p-reset").onclick = () => { store.set("port", {}); vPorto(root); };
-  $("#p-copy").onclick = async () => {
-    const r = buildPort(read());
-    const txt = [`RENCANA PORTOFOLIO IDXQ — ${S.d.meta.data_asof} (${S.d.market.regime.label})`, ...r.rows.map((x) =>
-      `${x.s.ticker} ${x.s.signal}: ${x.lots} lot @${num(x.entry)} (${rupiah(x.cost)}) SL ${num(x.sl)} TP ${num(x.s.levels.tp1)}/${num(x.s.levels.tp2)}`),
-      `Total ${rupiah(r.invested)} · Kas ${rupiah(r.cash)} · Risiko ${pct(r.heat, 1)}`].join("\n");
-    try { await navigator.clipboard.writeText(txt); toast("Rencana disalin"); } catch { toast("Clipboard tidak diizinkan"); }
-  };
-  drawPort(p);
+    <div class="stack" id="pf-side"></div></div>`;
+  pfRender();
 }
-function drawPort(p) {
-  const r = buildPort(p), out = $("#p-out");
-  const secs = Object.entries(r.secUsed).sort((a, b) => b[1] - a[1]);
-  out.innerHTML = `
-    <div class="panel"><h3>Ringkasan Alokasi</h3><div class="pb"><div class="tiles">
-      <div class="tile"><div class="l">Modal</div><div class="v">${rupiah(p.equity)}</div></div>
-      <div class="tile"><div class="l">Diinvestasikan</div><div class="v">${rupiah(r.invested)}</div><div class="mut small">${pct(r.invested / (p.equity || 1), 1).replace("+", "")} · batas ${Math.round(r.cap * 100)}%</div></div>
-      <div class="tile"><div class="l">Kas</div><div class="v">${rupiah(r.cash)}</div></div>
-      <div class="tile"><div class="l">Total risiko (heat)</div><div class="v ${r.heat > 0.08 ? "down" : ""}">${pct(r.heat, 2).replace("+", "")}</div><div class="mut small">${rupiah(r.risk)} jika semua kena SL</div></div>
-      <div class="tile"><div class="l">Posisi</div><div class="v">${r.rows.length}</div></div>
-    </div></div></div>
-    <div class="panel"><h3>Kombinasi Posisi <span class="fn">lot 100 lembar · harga sudah dibulatkan ke fraksi BEI</span></h3><div class="pb">${gateBox()}
-      ${r.braked ? `<div class="callout" style="margin-bottom:8px">Rem drawdown aktif: portofoliomu turun ≥ ${num(r.brake)}% dari puncak, jadi slot dipangkas dari ${p.maxpos} menjadi ${r.maxpos} posisi.</div>` : ""}<div class="tw"><table>
-      <thead><tr><th>Ticker</th><th>Sinyal</th><th class="r">Lot</th><th class="r">Entry</th><th class="r">Nilai (incl. fee)</th><th class="r">Bobot</th><th class="r">Stop</th><th class="r">Risiko Rp</th><th class="r">TP1 / TP2</th><th class="r">Potensi @TP1</th></tr></thead>
-      <tbody>${r.rows.map((x) => `<tr data-t="${x.s.ticker}"><td class="tk">${x.s.ticker}</td><td>${sig(x.s.signal)}</td><td class="r b">${num(x.lots)}</td><td class="r">${num(x.entry)}</td>
-        <td class="r">${rupiah(x.cost)}</td><td class="r">${pct(x.w, 1).replace("+", "")}</td><td class="r down">${num(x.sl)}</td><td class="r down">${rupiah(x.risk)}</td>
-        <td class="r up">${num(x.s.levels.tp1)} / ${num(x.s.levels.tp2)}</td><td class="r up">+${rupiah(x.gain1)}</td></tr>`).join("") ||
-        `<tr><td colspan="10" class="mut">Tidak ada posisi: belum ada sinyal BUY, atau modal terlalu kecil untuk 1 lot.</td></tr>`}</tbody></table></div>
-      ${r.skipped.length ? `<div class="note">Dilewati: ${r.skipped.slice(0, 10).map(([t, w]) => `${t} (${w})`).join(" · ")}${r.skipped.length > 10 ? ` · +${r.skipped.length - 10} lainnya` : ""}</div>` : ""}
-      <div class="note">Ukuran posisi = (modal × risiko%) ÷ (entry − stop), lalu dibatasi bobot saham, bobot sektor, dan eksposur rezim. Saham volatil otomatis dapat lot lebih sedikit.${r.brake != null ? ` Isi “drawdown portofoliomu” supaya rem ${num(r.brake)}% ikut dihitung.` : ""}</div>
-    </div></div>
-    <div class="panel"><h3>Alokasi Sektor</h3><div class="pb">${secs.map(([k, v]) => `<div style="display:grid;grid-template-columns:150px 1fr 60px;gap:6px;align-items:center;padding:2px 0">
-      <span class="mut">${esc(k)}</span><div class="bar"><span style="width:${(v / p.equity) * 100}%;background:${COL.s1}"></span></div><span class="r">${pct(v / p.equity, 1).replace("+", "")}</span></div>`).join("") || `<span class="mut">–</span>`}
-      <div style="display:grid;grid-template-columns:150px 1fr 60px;gap:6px;align-items:center;padding:2px 0"><span class="mut">Kas</span><div class="bar"><span style="width:${Math.max(0, r.cash / (p.equity || 1)) * 100}%;background:#555"></span></div><span class="r">${pct(r.cash / (p.equity || 1), 1).replace("+", "")}</span></div>
-    </div></div>`;
+async function pfRender() {
+  const c = pfCfg(), tbl = $("#pf-tbl"), side = $("#pf-side");
+  if (!tbl) return;
+  S.pfc = S.pfc || []; disposeCharts(S.pfc);
+  if (!c.items.length) {
+    tbl.innerHTML = `<div class="callout">Belum ada saham. Ketik kodenya di atas, atau buka halaman saham lalu klik <b>+ Portofolio</b>.</div>`;
+    side.innerHTML = `<div class="panel"><h3>Cara Pakai</h3><div class="pb small">${pfHelp()}</div></div>`; return;
+  }
+  let ix, P = {};
+  try { ix = await pxGet("_ix"); } catch (e) { tbl.innerHTML = `<div class="callout red">Histori harga belum tersedia (${esc(e.message)}). Tunggu update data berikutnya.</div>`; return; }
+  await Promise.all(c.items.map((x) => pxGet(x.t).then((j) => { P[x.t] = j.c; }).catch(() => { P[x.t] = null; })));
+  if (S.view !== "porto") return;
+  const D = ix.d.length, win = { 1: 252, 3: 756, 5: 1259 }[c.win] || 756, rf = (c.rf || 0) / 100;
+  const ok = c.items.filter((x) => P[x.t]);
+  let i0 = Math.max(0, D - 1 - win);
+  ok.forEach((x) => { const a = P[x.t], f = a.findIndex((v) => v != null); i0 = Math.max(i0, f); });
+  const N = D - i0, short = N < 250;
+  const sumW = c.items.reduce((a, x) => a + Math.max(0, +x.w || 0), 0), scale = sumW > 100 ? 100 / sumW : 1;
+  const W = Object.fromEntries(ok.map((x) => [x.t, (Math.max(0, +x.w || 0) * scale) / 100]));
+  const cash = Math.max(0, 1 - ok.reduce((a, x) => a + W[x.t], 0));
+  const ffill = (a) => { let last = null; return a.slice(i0).map((v) => (v != null ? (last = v) : last)); };
+  const PXw = Object.fromEntries(ok.map((x) => [x.t, ffill(P[x.t])])), IH = ffill(ix.ihsg), dates = ix.d.slice(i0);
+  const R = Object.fromEntries(ok.map((x) => [x.t, PXw[x.t].slice(1).map((v, i) => (PXw[x.t][i] ? v / PXw[x.t][i] - 1 : 0))]));
+  const eq = [1]; for (let k = 0; k < N - 1; k++) eq.push(eq[k] * (1 + ok.reduce((a, x) => a + W[x.t] * R[x.t][k], 0)));
+  const ihq = IH.map((v) => v / IH[0]);
+  const Sp = eqStats(eq, rf), Si = eqStats(ihq, rf), St = Object.fromEntries(ok.map((x) => [x.t, eqStats(PXw[x.t].map((v) => v / PXw[x.t][0]), rf)]));
+  const m = Si.r, mm = m.reduce((a, b) => a + b, 0) / m.length;
+  const cov = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / a.length, mb = b.reduce((s, v) => s + v, 0) / b.length; return a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0) / (a.length - 1); };
+  const beta = cov(Sp.r, m) / cov(m, m), vp = cov(Sp.r, Sp.r);
+  const RC = Object.fromEntries(ok.map((x) => [x.t, (W[x.t] * ok.reduce((a, y) => a + W[y.t] * cov(R[x.t], R[y.t]), 0)) / vp]));
+  const corr = (a, b) => cov(a, b) / Math.sqrt(cov(a, a) * cov(b, b));
+  const pairs = []; ok.forEach((x, i) => ok.slice(i + 1).forEach((y) => pairs.push(corr(R[x.t], R[y.t]))));
+  const avgC = pairs.length ? pairs.reduce((a, b) => a + b, 0) / pairs.length : null;
+  const effN = 1 / ok.reduce((a, x) => a + (W[x.t] / (1 - cash || 1)) ** 2, 0);
+  S.pfVol = Object.fromEntries(ok.map((x) => [x.t, St[x.t].vol]));
+  const eqRp = c.equity;
+  tbl.innerHTML = `<div class="tw"><table><thead><tr><th>Saham</th><th class="r">Porsi %</th><th class="r">Nilai</th><th class="r">Lot</th><th class="r">CAGR</th><th class="r">Volatilitas</th><th class="r">Sharpe</th><th class="r">Max DD</th><th class="r" title="Berapa persen risiko (varians) portofolio datang dari saham ini">Porsi risiko</th><th></th></tr></thead><tbody>
+    ${c.items.map((x, i) => { const s = stock(x.t), st = St[x.t], w = (Math.max(0, +x.w || 0) * scale) / 100, lot = s && s.last ? Math.floor((eqRp * w) / (s.last * 100)) : null;
+      return `<tr><td class="tk" data-t="${x.t}" style="cursor:pointer">${x.t}</td><td class="r"><input data-pfwi="${i}" value="${num(+x.w || 0, 1)}" style="width:58px;text-align:right" inputmode="decimal"></td>
+        <td class="r">${rupiah(eqRp * w)}</td><td class="r">${lot == null ? "–" : num(lot)}</td>
+        ${st ? `<td class="r ${cls(st.cagr)}">${pct(st.cagr)}</td><td class="r">${pct(st.vol, 0).replace("+", "")}</td><td class="r ${ratioCls(st.sharpe, 1, 0)}">${num(st.sharpe, 2)}</td><td class="r down">${pct(st.mdd, 0)}</td>
+        <td class="r ${RC[x.t] > 0.4 ? "down b" : ""}">${num(RC[x.t] * 100, 0)}%</td>` : `<td colspan="5" class="mut">histori harga tidak tersedia</td>`}
+        <td><button class="btn sm" data-pfdel="${i}" title="Hapus">✕</button></td></tr>`; }).join("")}
+    <tr class="mut"><td>Kas</td><td class="r">${num(cash * 100, 1)}</td><td class="r">${rupiah(eqRp * cash)}</td><td colspan="7" class="small">${sumW > 100.5 ? `<span class="down">Total porsi ${num(sumW, 1)}% &gt; 100% — dihitung ulang proporsional ke 100%.</span>` : "kas dianggap tanpa bunga"}</td></tr>
+    </tbody></table></div>
+    <div class="note">Periode bersama: ${fmtD(dates[0])} – ${fmtD(dates[dates.length - 1])} (${num(N / 252, 1)} th)${short ? ` · <span class="down">kurang dari 1 tahun — angka tahunan belum bisa dipercaya</span>` : ""}. Lot = modal × porsi ÷ (harga terakhir × 100), dibulatkan ke bawah.</div>`;
+  const warn = [];
+  ok.forEach((x) => { if (RC[x.t] > 0.4 && ok.length > 1) warn.push(`<b>${x.t}</b> menyumbang ${num(RC[x.t] * 100, 0)}% risiko portofolio padahal porsinya ${num(W[x.t] * 100, 0)}%.`); });
+  ok.forEach((x) => { if (W[x.t] > 0.3) warn.push(`Porsi <b>${x.t}</b> ${num(W[x.t] * 100, 0)}% — satu saham di atas 30% membuat portofolio sangat bergantung pada nasib saham itu.`); });
+  if (avgC != null && avgC > 0.5) warn.push(`Rata-rata korelasi antarsaham ${num(avgC, 2)} — saham-sahamnya cenderung naik-turun bersamaan, diversifikasinya lemah.`);
+  if (Sp.mdd < -0.3) warn.push(`Max drawdown ${pct(Sp.mdd, 0)}: dengan modal ${rupiah(eqRp)}, nilai portofolio pernah turun ±${rupiah(-Sp.mdd * eqRp)} dari puncaknya.`);
+  const T = (l, v, cl = "", sub = "") => `<div class="tile"><div class="l">${l}</div><div class="v ${cl}">${v}</div>${sub ? `<div class="small mut">${sub}</div>` : ""}</div>`;
+  side.innerHTML = `<div class="panel"><h3>Risiko & Imbal Hasil <span class="fn">${c.win} th · vs IHSG</span></h3><div class="pb">
+      <div class="tiles" style="grid-template-columns:repeat(2,1fr)">
+        ${T("CAGR", pct(Sp.cagr), cls(Sp.cagr), `IHSG ${pct(Si.cagr)}`)}${T("Volatilitas / th", pct(Sp.vol, 0).replace("+", ""), "", `IHSG ${pct(Si.vol, 0).replace("+", "")}`)}
+        ${T("Sharpe ratio", num(Sp.sharpe, 2), ratioCls(Sp.sharpe, 1, 0), `IHSG ${num(Si.sharpe, 2)}`)}${T("Calmar ratio", num(Sp.calmar, 2), ratioCls(Sp.calmar, 0.5, 0.2), `IHSG ${num(Si.calmar, 2)}`)}
+        ${T("Max drawdown", pct(Sp.mdd, 0), "down", `IHSG ${pct(Si.mdd, 0)}`)}${T("Sortino ratio", num(Sp.sortino, 2), ratioCls(Sp.sortino, 1.2, 0), `IHSG ${num(Si.sortino, 2)}`)}
+        ${T("VaR 95% · 1 hari", rupiah(Sp.var95 * eqRp), "down", `${pct(-Sp.var95, 1)} — 1 dari 20 hari rugi lebih dari ini`)}${T("Beta vs IHSG", num(beta, 2), "", beta > 1.2 ? "lebih liar dari pasar" : beta < 0.8 ? "lebih tenang dari pasar" : "mirip pasar")}
+      </div>
+      ${warn.length ? warn.map((w) => `<div class="callout red" style="margin-top:6px">${w}</div>`).join("") : `<div class="callout" style="margin-top:8px">Tidak ada konsentrasi risiko yang mencolok.</div>`}</div></div>
+    <div class="panel"><h3>Diversifikasi</h3><div class="pb">
+      <dl class="kv small"><dt>Jumlah saham efektif</dt><dd>${num(effN, 1)} dari ${ok.length}</dd><dt>Rata-rata korelasi antarsaham</dt><dd>${avgC == null ? "–" : num(avgC, 2)}</dd></dl>
+      ${ok.length > 1 && ok.length <= 10 ? `<div class="tw" style="margin-top:6px"><table class="small"><thead><tr><th></th>${ok.map((x) => `<th class="r">${x.t}</th>`).join("")}</tr></thead><tbody>
+        ${ok.map((x) => `<tr><td class="tk">${x.t}</td>${ok.map((y) => { const v = x.t === y.t ? 1 : corr(R[x.t], R[y.t]); return `<td class="r" style="background:rgba(${v > 0 ? "207,125,14" : "46,143,208"},${Math.min(0.75, Math.abs(v) * 0.75)})">${num(v, 2)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="note">Jumlah saham efektif = 1 ÷ Σ porsi². Korelasi dari return harian: makin rendah, makin baik saling menutupi saat ada yang turun.</div></div></div>
+    <div class="panel"><h3>Cara Baca</h3><div class="pb small">${pfHelp()}</div></div>`;
+  const c1 = mkChart($("#pf-c1"), S.pfc), c2 = mkChart($("#pf-c2"), S.pfc);
+  c1.addLineSeries({ color: COL.s1, lineWidth: 2, priceLineVisible: false }).setData(ser(dates, eq.map((v) => v * 100)));
+  c1.addLineSeries({ color: "#888", lineWidth: 1, priceLineVisible: false }).setData(ser(dates, ihq.map((v) => v * 100)));
+  c1.timeScale().fitContent();
+  const lg = $("#pf-lg"); if (lg) lg.innerHTML = `<i style="background:${COL.s1}"></i>Portofolio ${num(eq[eq.length - 1] * 100, 0)} <i style="background:#888"></i>IHSG ${num(ihq[ihq.length - 1] * 100, 0)}`;
+  c2.addBaselineSeries({ baseValue: { type: "price", price: 0 }, bottomLineColor: COL.down, bottomFillColor1: "rgba(240,71,79,0)", bottomFillColor2: "rgba(240,71,79,.3)", topLineColor: COL.down,
+    lineWidth: 1, priceLineVisible: false, priceFormat: { type: "percent" } }).setData(ser(dates, Sp.dd.map((v) => v * 100)));
+  c2.timeScale().fitContent();
 }
-
-/* ================= F5 NEWS ================= */
-
-// ---- Sentimen v2 (engine/sentlive.py) ----
+function pfHelp() {
+  return `<dl class="kv"><dt>Sharpe ratio</dt><dd>imbal hasil di atas bunga bebas risiko per satuan volatilitas. &gt; 1 bagus, 0,5–1 cukup, &lt; 0 kalah dari deposito.</dd>
+    <dt>Calmar ratio</dt><dd>CAGR ÷ |max drawdown|. Berapa tahun imbal hasil untuk menebus kejatuhan terdalam. &gt; 0,5 cukup, &gt; 1 bagus.</dd>
+    <dt>Sortino ratio</dt><dd>seperti Sharpe, tapi hanya menghitung gejolak saat turun.</dd>
+    <dt>Max drawdown</dt><dd>penurunan terdalam dari puncak ke dasar dalam periode ini.</dd>
+    <dt>Porsi risiko</dt><dd>bagian risiko portofolio dari tiap saham. Kalau satu saham porsi risikonya jauh di atas porsi modalnya, saham itu yang paling menentukan naik-turun portofolio.</dd></dl>
+    <div class="note">Hitungan memakai harga penutupan harian ±5 tahun terakhir (Yahoo Finance, belum termasuk dividen), bobot dijaga tetap setiap hari, tanpa biaya transaksi. Hasil masa lalu tidak menjamin hasil ke depan.</div>`;
+}
+document.addEventListener("click", (e) => {
+  if (S.view !== "porto") return;
+  if (e.target.closest("#pf-addbtn")) { const t = ($("#pf-add").value || "").trim().toUpperCase(); if (!stock(t)) { toast("Ticker tidak ditemukan: " + t); return; } pfAdd(t); $("#pf-add").value = ""; pfRender(); return; }
+  const w = e.target.closest("[data-pfwin]"); if (w) { const c = pfCfg(); c.win = +w.dataset.pfwin; pfSet(c); renderView(true); return; }
+  const d = e.target.closest("[data-pfdel]"); if (d) { const c = pfCfg(); c.items.splice(+d.dataset.pfdel, 1); pfSet(c); pfRender(); return; }
+  const b = e.target.closest("[data-pfw]"); if (b) { const c = pfCfg(), k = b.dataset.pfw;
+    if (k === "clr") c.items = [];
+    else if (k === "eq") c.items = c.items.map((x) => ({ t: x.t, w: Math.round((1000 / c.items.length)) / 10 }));
+    else { const iv = c.items.map((x) => (S.pfVol && S.pfVol[x.t] > 0 ? 1 / S.pfVol[x.t] : 0)), tot = iv.reduce((a, v) => a + v, 0) || 1; c.items = c.items.map((x, i) => ({ t: x.t, w: Math.round((iv[i] / tot) * 1000) / 10 })); }
+    pfSet(c); pfRender(); }
+});
+document.addEventListener("change", (e) => {
+  if (S.view !== "porto") return;
+  const id = e.target.id, c = pfCfg(), raw = String(e.target.value).trim(), val = parseFloat(raw.replace(",", "."));
+  if (id === "pf-eq") { const eq = parseFloat(raw.replace(/[.,\s]/g, "")); if (eq > 0) { c.equity = eq; pfSet(c); } pfRender(); return; }
+  if (id === "pf-rf") { if (val >= 0 && val < 30) { c.rf = val; pfSet(c); } pfRender(); return; }
+  if (e.target.dataset && e.target.dataset.pfwi != null) { const i = +e.target.dataset.pfwi; if (c.items[i] && val >= 0) { c.items[i].w = val; pfSet(c); } pfRender(); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "pf-add") $("#pf-addbtn").click(); });
 const ICC = (o) => (!o || o.ic == null ? "<td class=r>–</td>" : `<td class="r ${o.pass ? (o.ic > 0 ? "up" : "down") : "mut"}">${num(o.ic, 3)}</td>`);
 const PASS = (o) => (o && o.pass ? `<span class="qmv ${o.ic > 0 ? "pos" : "neg"}" style="display:inline-block;padding:0 6px">lolos ${o.ic > 0 ? "+" : "−"}</span>` : `<span class="mut small">tidak</span>`);
 function sentHistPanels(s) {
@@ -652,29 +562,6 @@ function qmSent(s) {
     </div></div>
   </div></div>`;
 }
-function sentV2Panel() {
-  const S2 = S.d.market.sent2; if (!S2) return "";
-  const m = S2.market, M = m.metrics, n = m.now, L = S2.labels.mkt;
-  const zone = (p) => (p == null ? "–" : p < 25 ? "Takut ekstrem" : p < 45 ? "Takut" : p <= 55 ? "Netral" : p <= 75 ? "Serakah" : "Serakah ekstrem");
-  const row = (k, lab) => { const o = M[k] || {}, a = o["20"] || {}, b = o["60"] || {};
-    return `<tr><td class="b">${lab}</td>${ICC(a)}${ICC(b)}<td class="r mut">${num((b.ic_h || [])[0], 2)} / ${num((b.ic_h || [])[1], 2)}</td><td class="r">${num(b.t_nw, 2)}</td><td class="r ${b.r2oos > 0 ? "up" : "down"}">${b.r2oos == null ? "–" : pct(b.r2oos, 1)}</td><td class="r ${o.g_s2m != null && o.g_s2m < 0.05 ? "amb" : "mut"}">${num(o.g_s2m, 3)}</td><td class="r ${o.g_m2s != null && o.g_m2s < 0.05 ? "amb" : "mut"}">${num(o.g_m2s, 3)}</td><td class="r">${PASS(a.pass ? a : b)}</td></tr>`; };
-  const passed = Object.keys(L).filter((k) => ((M[k] || {})["60"] || {}).pass || ((M[k] || {})["20"] || {}).pass);
-  return `<div class="panel"><h3>Sentimen v2 · Model & Uji <span class="fn">PCA · PLS · Kalman vs indeks v1 · walk-forward sejak ${esc(m.start)} · dihitung ulang ${esc(m.day)}</span></h3><div class="pb">
-    <div class="tiles">${tl("PCA (Baker–Wurgler)", `${num((n.pca || {}).pct, 0)}`, zone((n.pca || {}).pct))}${tl("Kalman", `${num((n.kalman || {}).pct, 0)}`, zone((n.kalman || {}).pct))}${tl("PLS (aligned)", `${num((n.pls || {}).pct, 0)}`, zone((n.pls || {}).pct))}${tl("Indeks v1", `${num((n.v1 || {}).pct, 0)}`, zone((n.v1 || {}).pct))}</div>
-    <div class="small mut" style="margin:4px 0 8px">Angka = persentil terhadap 3 tahun terakhir (0 = paling takut, 100 = paling serakah).</div>
-    <div class="tw"><table><thead><tr><th>Model</th><th class="r">IC 20H</th><th class="r">IC 60H</th><th class="r">60H paruh 1/2</th><th class="r">t NW 60H</th><th class="r">R² OOS 60H</th><th class="r">Granger S→IHSG p</th><th class="r">IHSG→S p</th><th class="r">Uji</th></tr></thead><tbody>
-      ${[["v1", "Indeks v1 (sekarang)"], ["pca", "PCA"], ["pls", "PLS"], ["kalman", "Kalman"]].map(([k, l]) => row(k, l)).join("")}
-      <tr><td colspan="9" class="mut small" style="padding-top:8px">Proxy satu per satu:</td></tr>
-      ${Object.keys(L).filter((k) => M[k]).map((k) => row(k, L[k])).join("")}
-    </tbody></table></div>
-    <div class="callout" style="margin-top:8px">${(() => { const mods = ["v1", "pca", "pls", "kalman"].filter((k) => ((M[k] || {})["60"] || {}).pass || ((M[k] || {})["20"] || {}).pass);
-      const lag = ["v1", "pca", "kalman"].filter((k) => (M[k] || {}).g_m2s != null && M[k].g_m2s < 0.05).length;
-      return `${mods.length ? `Model yang lolos uji: ${mods.join(", ")}.` : "<b>Belum ada indeks gabungan yang terbukti memprediksi IHSG 20/60 hari</b> (R² out-of-sample ≤ 0) — angka di atas menggambarkan suasana pasar, bukan ramalan."} ${lag ? "Uji Granger: IHSG lebih dulu bergerak lalu sentimen mengikuti." : ""} ${passed.length ? `Proxy yang lolos: ${passed.map((k) => `<b>${esc(L[k])}</b> (${((M[k]["60"] || {}).pass ? M[k]["60"] : M[k]["20"]).ic > 0 ? "searah" : "kontrarian"})`).join(", ")} — dari ${Object.keys(L).length * 2} uji, ±${Math.round(Object.keys(L).length * 2 * 0.05)} bisa lolos karena kebetulan, anggap petunjuk lemah.` : ""}`; })()}</div>
-    <div class="small mut" style="margin-top:6px">IC = korelasi peringkat dengan return IHSG ke depan. t NW = t-stat Newey-West (koreksi tumpang tindih). R² OOS = Campbell–Thompson: positif berarti lebih baik dari rata-rata historis. Granger p &lt; 0,05 (amber) = arah itu signifikan. Lolos = arah IC sama di dua paruh dan |t| ≥ 1,96. Data asing IDX tidak dipakai (situsnya memblokir akses otomatis); minat asing diwakili EIDO.</div>
-    <div id="c-sent2" style="height:220px;margin-top:8px"></div>
-  </div></div>`;
-}
-// ---- Rambu sentimen: tanda GOOD vs BAD (hanya aturan yang lolos uji; status = kondisi sekarang) ----
 function rambu(title, sub, goods, bads, foot) {
   const it = (x, g) => { const on = x.on && x.ok !== false; return `<div class="rit ${x.ok === false ? "off" : ""}"><span class="rdot ${on ? (g ? "up" : "down") : "mut"}">${on ? "●" : "○"}</span><div><div>${x.t}${on ? ` <b class="${g ? "up" : "down"}">AKTIF</b>` : ""}${x.ok === false ? ` <span class="mut small">(belum lolos uji — abaikan)</span>` : ""}</div>${x.ev ? `<div class="small mut">${x.ev}</div>` : ""}</div></div>`; };
   const ng = goods.filter((x) => x.on && x.ok !== false).length, nb = bads.filter((x) => x.on && x.ok !== false).length;
@@ -683,34 +570,6 @@ function rambu(title, sub, goods, bads, foot) {
     <div class="callout" style="margin-bottom:8px">Sekarang: <b class="up">${ng} tanda bagus</b> · <b class="down">${nb} tanda buruk</b> aktif → ${v}</div>
     <div class="rmb"><div><div class="rh up">▲ GOOD WAY</div>${goods.map((x) => it(x, 1)).join("")}</div><div><div class="rh down">▼ BAD WAY</div>${bads.map((x) => it(x, 0)).join("")}</div></div>
     <div class="small mut" style="margin-top:8px">● = kondisi itu terjadi sekarang. ${foot}</div></div></div>`;
-}
-function rambuMkt(X) {
-  const P = X.prob, b = P.base, nw = X.now, hb = X.hist_best || {}, hm = X.hmm, pc0 = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
-  const cmp = (o, dir) => { if (!o || o.up60 == null || !b.h60) return false; const h = o.h60 || [];
-    return dir > 0 ? o.up60 - b.up60 >= 0.03 && h[0] > b.h60[0] && h[1] > b.h60[1] : b.up60 - o.up60 >= 0.03 && h[0] < b.h60[0] && h[1] < b.h60[1]; };
-  const Z = ["Takut ekstrem", "Takut", "Netral", "Serakah", "Serakah ekstrem"];
-  const zg = Z.filter((z) => cmp(P.zones[z], 1)), zb = Z.filter((z) => cmp(P.zones[z], -1));
-  const bk = hb.buckets || [], cur = nw.score, curB = cur == null ? null : Math.min(90, Math.floor(cur / 10) * 10);
-  const bg = bk.filter((r) => r.n60 >= 100 && cmp(r, 1)), bb = bk.filter((r) => r.n60 >= 100 && cmp(r, -1));
-  const rl = (a) => a.map((r) => `${r.lo}–${r.hi} (${pc0(r.up60)})`).join(", ");
-  const comps = Object.values(hb.comp || {}), cq = (c, dir) => { const q = (c.q || [])[c.cur]; return q && q.ok && q.up60 != null && (dir > 0 ? q.up60 - b.up60 >= 0.03 : b.up60 - q.up60 >= 0.03); };
-  const cg = comps.filter((c) => cq(c, 1)).map((c) => c.label), cbd = comps.filter((c) => cq(c, -1)).map((c) => c.label);
-  const hmOk = hm && hm.vol && hm.vol[1] / hm.vol[0] >= 1.3;
-  const goods = [
-    { t: `Indeks sentimen di rentang yang historis bagus${bg.length ? `: <b>${rl(bg)}</b>` : ""}`, on: bg.some((r) => r.lo === curB), ok: bg.length ? true : false, ev: bg.length ? `peluang IHSG naik 60 hari vs rata-rata ${pc0(b.up60)}, lebih baik di kedua paruh histori · sekarang ${num(cur, 0)}` : "tidak ada rentang yang konsisten lebih baik di kedua paruh" },
-    { t: `Zona sentimen yang historis bagus${zg.length ? `: <b>${zg.join(", ")}</b>` : ""}`, on: zg.includes(nw.zone), ok: zg.length ? true : false, ev: zg.length ? zg.map((z) => `${z} naik 60H ${pc0(P.zones[z].up60)}`).join(" · ") + ` (rata-rata ${pc0(b.up60)})` : "tidak ada zona yang konsisten lebih baik" },
-    { t: "Gerbang beli terbuka (IHSG &gt; MA200)", on: !!nw.gate, ev: "aturan model: beli baru hanya saat gerbang terbuka — backtest tanpa gerbang drawdown −28,7% vs −22%" },
-    { t: `Komponen di level yang historis hijau${cg.length ? `: <b>${cg.map(esc).join(", ")}</b>` : ""}`, on: cg.length > 0, ev: "kuintil komponen sekarang lebih sering diikuti IHSG naik 60 hari (≥ 3 poin) dan arahnya sama di kedua paruh" },
-  ];
-  const bads = [
-    { t: `Indeks sentimen di rentang yang historis buruk${bb.length ? `: <b>${rl(bb)}</b>` : ""}`, on: bb.some((r) => r.lo === curB), ok: bb.length ? true : false, ev: bb.length ? `lebih jarang naik dari rata-rata ${pc0(b.up60)} di kedua paruh histori` : "tidak ada rentang yang konsisten lebih buruk" },
-    { t: `Zona sentimen yang historis buruk${zb.length ? `: <b>${zb.join(", ")}</b>` : ""}`, on: zb.includes(nw.zone), ok: zb.length ? true : false, ev: zb.length ? zb.map((z) => `${z} naik 60H ${pc0(P.zones[z].up60)}`).join(" · ") : "tidak ada zona yang konsisten lebih buruk" },
-    { t: "Gerbang beli tertutup (IHSG &lt; MA200)", on: !nw.gate, ev: "model tidak membuka posisi baru; sebagian besar rugi historis terjadi saat IHSG di bawah MA200" },
-    { t: `Komponen di level yang historis merah${cbd.length ? `: <b>${cbd.map(esc).join(", ")}</b>` : ""}`, on: cbd.length > 0, ev: "kuintil komponen sekarang lebih jarang diikuti IHSG naik 60 hari dan arahnya sama di kedua paruh" },
-    { t: "Rezim IHSG bergejolak (HMM ≥ 60%)", on: !!(hmOk && hm.now > 0.6), ok: hmOk ? true : false, ev: hmOk ? `sekarang ${pc0(hm.now)} · deskriptif: volatilitas tinggi → stop lebih sering kena, lot otomatis mengecil` : "dua rezim tidak terpisah jelas" },
-  ];
-  return rambu("Rambu Sentimen Pasar · Good way vs Bad way", "tanda yang lolos uji historis · status hari ini", goods, bads,
-    "Tanda pasar menentukan <b>seberapa agresif</b> (berapa banyak posisi baru), bukan saham mana. <b>Bukan tanda</b> (jangan dipakai): skor PCA / PLS / Kalman dan sentimen berita — belum terbukti memprediksi IHSG; IHSG biasanya bergerak dulu, sentimen mengikuti.");
 }
 function rambuStk(s) {
   const S2 = S.d.market.sent2, sx = s.sx; if (!S2 || !sx) return "";
@@ -740,533 +599,90 @@ function rambuStk(s) {
 }
 // ---- Sentimen tiap sektor BEI (engine/sectsent.py) ----
 const WZC = { "Takut ekstrem": "#f0474f", Takut: "#e0803a", Netral: "#9a9a9a", Serakah: "#7fc97f", "Serakah ekstrem": "#2ebd6b" };
-function sectPanel() {
-  const X = S.d.market.sectsent || {}, SS = X.sectors || {}, LB = X.labels || {}, ks = Object.keys(LB), pc0 = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
-  const L = Object.entries(SS).sort((a, b) => (b[1].s ?? -1) - (a[1].s ?? -1)), cur = S.ssec && SS[S.ssec] ? S.ssec : (L[0] || [])[0];
-  if (!L.length) return "";
-  const bar = (v) => `<div class="sxb" style="width:110px;display:inline-block;vertical-align:middle"><span style="width:${v || 0}%;background:${v >= 55 ? COL.up : v <= 45 ? COL.down : "#888"}"></span><i style="left:50%"></i></div>`;
-  const ev = X.ev || {}, EZ = ev.zones || {};
-  const evr = (z) => { const o = EZ[z]; if (!o) return ""; const c = (k) => { const x = o[k]; if (!x) return `<td class="r mut">–</td><td class="r mut">–</td><td></td>`;
-      return `<td class="r ${x.ok ? cls(x.m) : "mut"}">${pct(x.m, 2)}</td><td class="r mut">${pc0(x.pos)}</td><td class="r mut small">${pct(x.h[0], 1)} / ${pct(x.h[1], 1)} ${x.ok ? "<span class='up'>✓</span>" : ""}</td>`; };
-    return `<tr class="${cur && SS[cur].z === z ? "hl" : ""}"><td class="b" style="color:${WZC[z]}">${z}</td>${c("x20")}${c("x60")}<td class="r mut">${num(o.n)}</td></tr>`; };
-  const SH = { mom: "Harga", rsi: "RSI", hi: "Puncak", vol: "Tenang", r20: "Ret20", brd: ">MA50", cmf: "CMF+", hilo: "Hi−Lo" };
-  return `<div class="panel"><h3>Sentimen Sektor BEI <span class="fn">${L.length} sektor IDX-IC · saham likuid bobot sama · 0 = takut ekstrem · 100 = serakah ekstrem · per ${esc(X.asof || "")}</span></h3><div class="pb">
-    <div class="tw"><table><thead><tr><th>Sektor</th><th class="r">Saham</th><th>Skor</th><th class="r"></th><th>Zona</th><th class="r">1M lalu</th><th class="r">1B lalu</th><th class="r">3B lalu</th>
-      ${ks.map((k) => `<th class="r small" title="${esc(LB[k])}">${SH[k] || k}</th>`).join("")}<th class="r">Ret 1B</th><th class="r" title="return sektor dikurangi rata-rata semua saham likuid">vs pasar 1B</th><th class="r">vs pasar 3B</th>
-      <th class="r" title="rata-rata skor ridge saham di sektor">Ridge</th><th class="r" title="saham skor lotre ≥ 80 / ⚡ lonjakan ekstrem">Lotre / ⚡</th><th>Ridge tertinggi</th></tr></thead><tbody>
-    ${L.map(([k, o]) => { const p = o.parts || {}, st = o.stk || {}; return `<tr class="${k === cur ? "hl" : ""}" data-ssec="${esc(k)}" style="cursor:pointer"><td class="b">${esc(k)}</td><td class="r mut">${o.n}</td><td>${bar(o.s)}</td><td class="r b">${num(o.s, 0)}</td><td style="color:${WZC[o.z]}">${o.z || "–"}</td>
-      <td class="r mut">${num(o.w1, 0)}</td><td class="r mut">${num(o.m1, 0)}</td><td class="r mut">${num(o.m3, 0)}</td>${ks.map((q) => `<td class="r small ${p[q] >= 70 ? "up" : p[q] <= 30 ? "down" : "mut"}">${num(p[q], 0)}</td>`).join("")}
-      <td class="r ${cls(o.r21)}">${pct(o.r21, 1)}</td><td class="r ${cls(o.x21)}">${pct(o.x21, 1)}</td><td class="r ${cls(o.x63)}">${pct(o.x63, 1)}</td>
-      <td class="r ${st.rdg >= 60 ? "up" : st.rdg <= 40 ? "down" : ""}">${num(st.rdg, 0)}</td><td class="r ${st.lot80 || st.spike ? "amb" : "mut"}">${st.lot80 ?? "–"} / ${st.spike ?? "–"}</td><td>${(st.top || []).map((t) => `<span class="chip" data-t="${t}" style="cursor:pointer">${t}</span>`).join(" ")}</td></tr>`; }).join("")}
-    </tbody></table></div>
-    <div class="small mut" style="margin-top:6px">Skor = rata-rata persentil 3 tahun (dibanding sektor itu sendiri) dari 8 komponen: ${ks.map((k) => esc(LB[k])).join(", ")}. Angka komponen = persentil (hijau ≥ 70, merah ≤ 30). Klik baris → grafik; klik kode saham → detail saham.</div>
-    <div class="grid g21" style="margin-top:8px"><div><div class="filters" style="margin-bottom:6px;flex-wrap:wrap">${L.map(([k]) => `<button data-ssec="${esc(k)}" class="${k === cur ? "on" : ""}">${esc(k)}</button>`).join("")}</div>
-        <div class="small mut">Riwayat ${esc(cur)} · area = skor (kanan), garis = indeks sektor bobot sama (kiri)</div><div id="c-ssec" style="height:250px"></div></div>
-      <div><div class="b small" style="margin-bottom:4px">Apa artinya secara historis? <span class="mut">semua sektor digabung · return sektor DIKURANGI pasar</span></div>
-        <div class="tw"><table><thead><tr><th>Zona</th><th class="r">Lebih 20H</th><th class="r">&gt;0</th><th class="r">paruh 1 / 2</th><th class="r">Lebih 60H</th><th class="r">&gt;0</th><th class="r">paruh 1 / 2</th><th class="r">Hari</th></tr></thead><tbody>${["Takut ekstrem", "Takut", "Netral", "Serakah", "Serakah ekstrem"].map(evr).join("")}</tbody></table></div>
-        <div class="small mut" style="margin-top:6px">Lebih = return sektor 20/60 hari ke depan dikurangi rata-rata semua saham likuid (sejak ${esc(ev.start || "")}). Berwarna hanya bila arahnya sama di paruh 1 dan 2 (✓, dibagi ${esc(ev.mid || "")}). Petunjuk, bukan sinyal beli/jual.</div></div></div>
-  </div></div>`;
+/* ================= F3 SENT · arah narasi berita ================= */
+const TOPICS = [      // sama dengan engine/narasi.py
+  ["bunga", "Suku bunga & inflasi", ["bi rate", "bi-rate", "suku bunga", "bunga acuan", "bank indonesia", "the fed", "fed ", "fomc", "inflasi", "inflation", "yield", "obligasi", "sbn", "srbi", "rate cut", "rate hike", "interest rate"]],
+  ["rupiah", "Rupiah & dana asing", ["rupiah", "kurs", "dolar", "dollar", "valas", "asing", "foreign", "net sell", "net buy", "outflow", "inflow", "capital flight"]],
+  ["politik", "Politik & kebijakan", ["presiden", "prabowo", "dpr", "menteri", "kabinet", "reshuffle", "kebijakan", "regulasi", "pemerintah", "pajak", "apbn", "danantara", "politik", "demo", "unjuk rasa", "ojk", "pilkada", "pemilu", "undang-undang", "ruu", "perpres", "korupsi", "kpk", "fiskal"]],
+  ["komoditas", "Komoditas", ["batu bara", "batubara", "coal", "nikel", "nickel", "cpo", "sawit", "minyak", "crude", "emas", "gold", "timah", "tembaga", "komoditas", "harga gas"]],
+  ["global", "Global & geopolitik", ["wall street", "china", "tiongkok", "amerika serikat", "global", "eropa", "trump", "perang", "geopolitik", "resesi", "tarif impor", "nasdaq", "dow jones"]],
+  ["emiten", "Kinerja emiten", ["laba", "rugi", "kinerja", "dividen", "pendapatan", "penjualan", "ipo", "rights issue", "buyback", "akuisisi", "ekspansi", "kontrak"]],
+];
+const topicOf = (title) => { const t = " " + String(title || "").toLowerCase() + " "; return TOPICS.filter(([, , kw]) => kw.some((k) => t.includes(k))).map(([id]) => id); };
+const NAR = { data: undefined };
+async function narasiLoad() {
+  if (NAR.data !== undefined) return NAR.data;
+  try { const r = await fetch(`data/narasi.json?v=${encodeURIComponent(S.d.meta.generated_at)}`); if (!r.ok) throw 0; let j = await r.json(); if (j.enc) j = await decryptEnv(j, S.key); NAR.data = j; }
+  catch { NAR.data = null; }
+  return NAR.data;
 }
-function sectChart() {
-  const X = S.d.market.sectsent || {}, SS = X.sectors || {};
-  if (!$("#c-ssec")) return;
-  const L = Object.entries(SS).sort((a, b) => (b[1].s ?? -1) - (a[1].s ?? -1)), cur = S.ssec && SS[S.ssec] ? S.ssec : (L[0] || [])[0], o = SS[cur], D = X.hd || [];
-  if (!o) return;
-  const off = D.length - o.h.length, ch = mkChart($("#c-ssec"), S.charts, {});
-  ch.addAreaSeries({ lineColor: "#ffa028", topColor: "rgba(255,160,40,.30)", bottomColor: "rgba(255,160,40,.02)", lineWidth: 1, priceLineVisible: false, title: "Sentimen",
-    priceFormat: { type: "custom", formatter: (x) => num(x, 0), minMove: 1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) })
-    .setData(o.h.map((v, i) => (v == null ? null : { time: D[off + i], value: v })).filter(Boolean));
-  const po = D.length - o.px.length;
-  ch.addLineSeries({ color: "#e6e6e6", lineWidth: 1, priceScaleId: "left", priceLineVisible: false, title: "Indeks sektor", priceFormat: { type: "custom", formatter: (x) => num(x, 2), minMove: 0.01 } })
-    .setData(o.px.map((v, i) => (v == null ? null : { time: D[po + i], value: v })).filter(Boolean));
-  ch.applyOptions({ leftPriceScale: { visible: true, borderColor: "#222" } });
-  ch.timeScale().fitContent();
+function narasiFromNews() {      // cadangan bila histori belum ada: berita 14 hari di data terbaru
+  const by = {};
+  (S.d.news || []).forEach((n) => { const d = String(n.ts || "").slice(0, 10); if (!d) return; const b = (by[d] = by[d] || { d, n: 0, s: 0, t: {} });
+    b.n++; b.s += n.score || 0; topicOf(n.title).forEach((k) => { const x = (b.t[k] = b.t[k] || [0, 0]); x[0]++; x[1] += n.score || 0; }); });
+  const days = Object.values(by).sort((a, b) => (a.d < b.d ? -1 : 1)).map((b) => ({ d: b.d, n: b.n, s: b.s / b.n, t: Object.fromEntries(Object.entries(b.t).map(([k, [n, s]]) => [k, [n, s / n]])) }));
+  return { days, items: (S.d.news || []).map((n) => ({ title: n.title, link: n.link, source: n.source, ts: n.ts, score: n.score, tp: topicOf(n.title), tickers: n.tickers })), src: "berita 14 hari di data terbaru" };
 }
+function narWindow(days, k, from, to) {     // rata-rata tertimbang jumlah berita
+  let n = 0, s = 0; days.slice(from, to).forEach((x) => { const v = k ? x.t && x.t[k] : [x.n, x.s]; if (v && v[0]) { n += v[0]; s += v[0] * v[1]; } });
+  return n ? { n, s: s / n } : { n: 0, s: null };
+}
+const narLab = (v) => (v == null ? ["–", "neu"] : v >= 0.08 ? ["POSITIF", "up"] : v <= -0.08 ? ["NEGATIF", "down"] : ["NETRAL", "neu"]);
+const arrow = (a, b) => (a == null || b == null ? "" : a - b > 0.03 ? `<span class="up">▲ membaik</span>` : a - b < -0.03 ? `<span class="down">▼ memburuk</span>` : `<span class="mut">▬ stabil</span>`);
 function vNews(root) {
-  const d = S.d, X = d.market.sentx, ns = d.market.sentiment || {};
-  let list = d.stocks.filter((s) => s.sent && s.sent.n > 0).sort((a, b) => b.sent.score - a.sent.score);
-  if (list.length > 40) list = [...list.slice(0, 20), ...list.slice(-20)];
-  const q = S.fnews.toUpperCase();
-  const news = d.news.filter((n) => !q || n.tickers.includes(q) || n.title.toUpperCase().includes(q));
-  const ZC = { "Takut ekstrem": COL.down, Takut: "#e0803a", Netral: "#9a9a9a", Serakah: "#7fc97f", "Serakah ekstrem": COL.up };
-  const pc0 = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
-  let top = "", mid = "";
-  if (X) {
-    const nw = X.now, P = X.prob, hm = X.hmm, hmOk = hm && hm.vol[1] / hm.vol[0] >= 1.3, b = P.base;
-    const zr = (name, o, cur, lab) => { if (!o || o.up20 == null) return ""; const dd = (k) => (o[k] != null && b[k] != null ? o[k] - b[k] : 0);
-      const c = (k) => `<td class="r ${dd(k) > 0.03 ? "up" : dd(k) < -0.03 ? "down" : ""}">${pc0(o[k])}</td>`;
-      const h = o.h60 || [], cons = h[0] != null && h[1] != null && b.h60 ? (Math.sign(h[0] - b.h60[0]) === Math.sign(h[1] - b.h60[1]) ? "ya" : "tidak") : "–";
-      return `<tr class="${cur ? "hl" : ""}"><td class="b" style="color:${ZC[name] || "#e6e6e6"}">${lab || name}${cur ? " ◂ sekarang" : ""}</td>${c("up5")}${c("up20")}${c("up60")}<td class="r">${pct(o.r60, 1)}</td><td class="r mut">${pc0(h[0])} / ${pc0(h[1])}</td><td class="r ${cons === "ya" ? "up" : cons === "tidak" ? "down" : "mut"}">${cons}</td><td class="r mut">${num(o.n60 || o.n20)}</td></tr>`; };
-    const cz = P.zones[nw.zone] || {}, cb = P.combo || {};
-    const verdict = cz.up60 == null ? "" : `Dari semua hari sejak ${esc((P.since || "").slice(0, 4))} saat indeks di zona <b style="color:${ZC[nw.zone]}">${esc(nw.zone)}</b>, IHSG lebih tinggi 60 hari kemudian <b>${pc0(cz.up60)}</b> kali (rata-rata semua hari ${pc0(b.up60)}).${cb.up60 != null ? ` Jika ditambah gerbang ${nw.gate ? "terbuka" : "tertutup"} seperti sekarang: <b>${pc0(cb.up60)}</b> (${num(cb.n60)} hari).` : ""} ${cz.h60 && cz.h60[0] != null && cz.h60[1] != null && b.h60 ? (Math.sign(cz.h60[0] - b.h60[0]) === Math.sign(cz.h60[1] - b.h60[1]) ? "Arah ini sama di kedua paruh histori." : "<span class='amb'>Arah ini TIDAK sama di kedua paruh histori — anggap lemah.</span>") : ""}`;
-    top = `<div class="grid g3">
-      <div class="panel"><h3>Indeks Sentimen BEI <span class="fn">0 = takut ekstrem · 100 = serakah ekstrem</span></h3><div class="pb">${gauge(nw.score)}
-        <div style="text-align:center;margin-top:4px"><b style="color:${ZC[nw.zone] || "#e6e6e6"};font-size:16px">${esc(nw.zone || "–")}</b></div>
-        <div class="mut small" style="text-align:center">seminggu lalu ${num(nw.w1, 0)} · sebulan lalu ${num(nw.m1, 0)}</div></div></div>
-      <div class="panel"><h3>Sentimen Berita <span class="fn">${esc(d.sentiment.method || "")}</span></h3><div class="pb">${gauge(ns.score)}
-        <div class="mut small" style="text-align:center;margin-top:4px">${num(ns.n)} berita 14 hari · <span class="up">${num(ns.pos)} positif</span> · <span class="down">${num(ns.neg)} negatif</span></div>
-        <div class="mut small" style="text-align:center">update ${d.sentiment.updated ? ago(d.sentiment.updated) + " lalu" : "–"} · tidak masuk indeks (belum ada riwayat)</div></div></div>
-      <div class="panel"><h3>Kondisi Pasar</h3><div class="pb">
-        <div class="tiles">${tl("Gerbang beli", nw.gate ? "TERBUKA" : "TERTUTUP", "IHSG vs MA200", nw.gate ? "up" : "down")}${tl("Rezim IHSG (HMM)", hmOk ? pc0(hm.now) : "–", hmOk ? `peluang rezim bergejolak · vol ${pc0(hm.vol[1])} vs ${pc0(hm.vol[0])}` : "rezim tidak terpisah jelas", hmOk ? (hm.now > 0.6 ? "down" : hm.now < 0.4 ? "up" : "") : "")}${tl("Rezim model", esc((d.market.regime || {}).label || "–"), "skor risiko pasar")}</div></div></div>
-    </div>`;
-    mid = `<div class="grid g21"><div class="stack">
-      <div class="panel"><h3>Peluang IHSG ke Depan per Zona Sentimen <span class="fn">semua hari sejak ${esc((P.since || "").slice(0, 4))} · paruh dibagi ${esc(P.mid || "")}</span></h3><div class="pb">
-        <div class="tw"><table><thead><tr><th>Kondisi</th><th class="r">Naik 5H</th><th class="r">Naik 20H</th><th class="r">Naik 60H</th><th class="r">Rata-rata 60H</th><th class="r">60H paruh 1 / 2</th><th class="r">Konsisten?</th><th class="r">Hari</th></tr></thead><tbody>
-          ${["Takut ekstrem", "Takut", "Netral", "Serakah", "Serakah ekstrem"].map((z) => zr(z, P.zones[z], z === nw.zone)).join("")}
-          ${zr("", P.gate.buka, false, "Gerbang terbuka").replace("<tr", '<tr style="border-top:1px solid #444"')}${zr("", P.gate.tutup, false, "Gerbang tertutup")}
-          ${cb.up20 != null ? zr("", cb, true, `${esc(nw.zone)} + gerbang ${nw.gate ? "terbuka" : "tertutup"}`) : ""}
-          ${zr("", b, false, "Semua hari").replace("<tr", '<tr style="border-top:1px solid #444"')}
-        </tbody></table></div>
-        <div class="callout" style="margin-top:8px">${verdict}</div>
-        <div class="small mut" style="margin-top:6px">Hijau/merah = lebih tinggi/rendah ≥ 3 poin dari rata-rata semua hari. Hari berurutan saling tumpang tindih (60 hari ke depan dari dua hari bertetangga hampir sama), jadi jumlah kejadian yang benar-benar independen jauh lebih kecil — kolom "Konsisten?" mengecek apakah arah selisihnya sama di paruh pertama dan kedua histori. Frekuensi masa lalu, bukan kepastian.</div>
-      </div></div>
-      <div class="panel"><h3>Riwayat Indeks Sentimen vs IHSG <span class="fn">2 tahun · area = indeks (kanan), garis = IHSG (kiri)</span></h3><div class="pb"><div id="c-sentx" style="height:260px"></div></div></div>
-    </div><div class="stack">
-      <div class="panel"><h3>Komponen Indeks <span class="fn">persentil 1 tahun terakhir</span></h3><div class="pb">
-        ${Object.values(X.comp).map((c) => `<div class="sxc"><div class="sxh"><span>${esc(c.label)}</span><b style="color:${c.score == null ? "#888" : c.score < 25 ? COL.down : c.score < 45 ? "#e0803a" : c.score <= 55 ? "#9a9a9a" : c.score <= 75 ? "#7fc97f" : COL.up}">${c.score == null ? "–" : Math.round(c.score)}</b></div>
-          <div class="sxb"><span style="width:${c.score || 0}%"></span><i style="left:50%"></i></div><div class="small mut">${esc(c.txt || "")}</div></div>`).join("")}
-        <div class="small mut" style="margin-top:6px">Tiap komponen dibandingkan dengan 250 hari bursa sebelumnya: 0 = paling "takut" setahun terakhir, 100 = paling "serakah". Volatilitas dan rupiah dibalik (tenang / rupiah menguat = serakah).</div>
-      </div></div>
+  root.innerHTML = `<span class="mut">Memuat narasi…</span>`;
+  narasiLoad().then((H) => { if (S.view === "news") newsRender(root, H && H.days && H.days.length >= 7 ? H : narasiFromNews()); });
+}
+function newsRender(root, H) {
+  const days = H.days, L = days.length, w = Math.min(7, Math.max(1, Math.floor(L / 2)));
+  const now = narWindow(days, null, L - w, L), prev = narWindow(days, null, L - 2 * w, L - w);
+  const [lab, lc] = narLab(now.s);
+  const rows = TOPICS.map(([k, name]) => { const a = narWindow(days, k, L - w, L), b = narWindow(days, k, L - 2 * w, L - w); return { k, name, a, b }; }).sort((x, y) => y.a.n - x.a.n);
+  const tot = rows.reduce((a, r) => a + r.a.n, 0) || 1;
+  const sel = S.ntopic || "";
+  const items = (H.items || []).filter((x) => !sel || (x.tp || []).includes(sel)).slice(0, 40);
+  root.innerHTML = `<div class="grid g21">
+    <div class="stack">
+      <div class="panel"><h3>Arah Narasi Berita Pasar <span class="fn">${esc(H.src || "")}</span></h3><div class="pb">
+        <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><span class="big ${lc}">${lab}</span>
+          <span class="mut">${w} hari terakhir: skor ${now.s == null ? "–" : (now.s > 0 ? "+" : "") + num(now.s, 2)} dari ${num(now.n)} berita · ${w} hari sebelumnya ${prev.s == null ? "–" : (prev.s > 0 ? "+" : "") + num(prev.s, 2)}</span>${arrow(now.s, prev.s)}</div>
+        <div class="filters">${[["", "Semua berita"]].concat(TOPICS.map(([k, n]) => [k, n])).map(([k, n]) => `<button data-ntop="${k}" class="${sel === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="chart" id="n-c1"><div class="legend" id="n-lg"></div></div>
+        <div class="note">Garis = rata-rata skor berita per hari (rata-rata 7 hari), di atas 0 = nada positif, di bawah 0 = negatif. Batang = jumlah berita. Skor dari kamus kata keuangan Indonesia/Inggris pada judul berita.</div></div></div>
+      <div class="panel"><h3>Berita ${sel ? "· " + esc((TOPICS.find((x) => x[0] === sel) || [])[1] || "") : "Terbaru"}</h3><div class="pb">${items.map((n) => newsItem({ ...n, tickers: n.tickers || [] })).join("") || `<span class="mut">Belum ada berita untuk topik ini.</span>`}</div></div>
+    </div>
+    <div class="stack">
+      <div class="panel"><h3>Topik yang Dibicarakan <span class="fn">${w} hari terakhir vs sebelumnya</span></h3><div class="pb">
+        <table><thead><tr><th>Topik</th><th class="r">Porsi</th><th class="r">Nada</th><th>Arah</th></tr></thead><tbody>
+        ${rows.map((r) => { const [l, c] = narLab(r.a.s); return `<tr data-ntop="${r.k}" style="cursor:pointer" class="${sel === r.k ? "hl" : ""}"><td>${esc(r.name)}</td><td class="r">${num((r.a.n / tot) * 100)}%</td>
+          <td class="r ${c}">${r.a.n ? l.toLowerCase() : "–"}</td><td class="small">${r.a.n && r.b.n ? arrow(r.a.s, r.b.s) : `<span class="mut">${r.a.n ? "baru muncul" : "sepi"}</span>`}</td></tr>`; }).join("")}</tbody></table>
+        <div class="note">Klik topik untuk melihat grafik & beritanya. Satu berita bisa masuk lebih dari satu topik.</div></div></div>
+      <div class="panel"><h3>Cara Baca</h3><div class="pb small">Grafik ini menunjukkan <b>ke mana nada pemberitaan bergerak</b>, bukan ramalan harga. Uji kita sebelumnya: sentimen berita <b>tidak</b> memprediksi IHSG; justru IHSG yang lebih dulu bergerak lalu berita mengikuti. Pakai untuk memahami suasana & risiko (mis. topik politik tiba-tiba ramai dan memburuk), bukan sebagai sinyal beli/jual.</div></div>
     </div></div>`;
-  }
-  let hist = "";
-  if (X && X.hist_best) {
-    const hb = X.hist_best, b = X.prob.base, cur = X.now.score, bs = hb.best, curB = cur == null ? null : Math.min(90, Math.floor(cur / 10) * 10);
-    const mx = Math.max(...hb.buckets.map((r) => r.up60 || 0), 0.01);
-    const brow = (r) => { const isB = bs && r.lo === bs.lo, isC = r.lo === curB, d = r.up60 != null ? r.up60 - b.up60 : null, h = r.h60 || [];
-      return `<tr class="${isC ? "hl" : ""}"><td class="b">${r.lo}–${r.hi}${isB ? ` <span class="up">★ terbaik</span>` : ""}${isC ? ` <span class="amb">◂ sekarang ${num(cur, 0)}</span>` : ""}</td>
-        <td class="r mut">${num(r.n60)}</td><td class="r">${pc0(r.up20)}</td>
-        <td style="width:34%"><div class="hbar"><span style="width:${((r.up60 || 0) / mx) * 100}%;background:${d == null ? "#444" : d > 0.03 ? COL.up : d < -0.03 ? COL.down : "#777"}"></span><i style="left:${(b.up60 / mx) * 100}%"></i><b>${pc0(r.up60)}</b></div></td>
-        <td class="r ${r.r60 > 0 ? "up" : r.r60 < 0 ? "down" : ""}">${pct(r.r60, 1)}</td><td class="r mut">${pc0(h[0])} / ${pc0(h[1])}</td><td class="r ${r.ok ? "up" : "mut"}">${r.ok ? "ya" : "–"}</td></tr>`; };
-    const sig = hb.sig || {}, sb = sig.Semua || {};
-    const srow = (z) => { const o = sig[z]; if (!o || o.tp1 == null) return ""; const d = (k) => (o[k] != null && sb[k] != null ? o[k] - sb[k] : 0), c = (k) => `<td class="r ${d(k) > 0.02 ? "up" : d(k) < -0.02 ? "down" : ""}">${pc0(o[k])}</td>`;
-      return `<tr class="${z === X.now.zone ? "hl" : ""}"><td class="b" style="color:${ZC[z] || "#e6e6e6"}">${z}${z === X.now.zone ? " ◂" : ""}</td><td class="r mut">${num(o.n)}</td>${c("tp1")}${c("tp2")}${c("up60")}</tr>`; };
-    const best = bs ? `Secara historis, indeks di rentang <b class="up">${bs.lo}–${bs.hi}</b> paling bagus untuk IHSG: naik dalam 60 hari <b>${pc0(bs.up60)}</b> kali (rata-rata ${pc0(b.up60)}), rata-rata ${pct(bs.r60, 1)}, dan lebih baik dari rata-rata di <b>kedua</b> paruh histori.` : "Tidak ada rentang yang konsisten lebih baik dari rata-rata di kedua paruh histori — sentimen sendiri bukan penentu arah IHSG yang andal.";
-    const sbest = Object.entries(sig).filter(([z, o]) => z !== "Semua" && o.tp1 != null && o.n >= 300).sort((a, c) => c[1].tp1 - a[1].tp1)[0];
-    hist = `<div class="grid g21"><div class="panel"><h3>Angka Historis Terbaik · Indeks Sentimen <span class="fn">IHSG 60 hari ke depan per rentang 10 poin · sejak ${esc((X.prob.since || "").slice(0, 4))}</span></h3><div class="pb">
-        <div class="tw"><table><thead><tr><th>Rentang</th><th class="r">Hari</th><th class="r">Naik 20H</th><th>Naik 60H <span class="mut small">(garis = rata-rata)</span></th><th class="r">Rata-rata 60H</th><th class="r">Paruh 1 / 2</th><th class="r">Konsisten?</th></tr></thead>
-        <tbody>${hb.buckets.filter((r) => r.n60).map(brow).join("")}</tbody></table></div>
-        <div class="callout" style="margin-top:8px">${best}</div>
-        <div class="small mut" style="margin-top:6px">"Konsisten" = lebih tinggi dari rata-rata semua hari di paruh pertama DAN kedua histori. ★ = rentang konsisten dengan peluang tertinggi (minimal 100 hari).</div>
-      </div></div>
-      <div class="panel"><h3>Sinyal BELI Model per Zona Sentimen <span class="fn">semua sinyal beli historis (aturan backtest)</span></h3><div class="pb">
-        <div class="tw"><table><thead><tr><th>Zona saat sinyal</th><th class="r">Sinyal</th><th class="r">TP1 dulu</th><th class="r">TP2 dulu</th><th class="r">Naik 60H</th></tr></thead>
-        <tbody>${["Takut ekstrem", "Takut", "Netral", "Serakah", "Serakah ekstrem"].map(srow).join("")}${srow("Semua").replace("<tr", '<tr style="border-top:1px solid #444"')}</tbody></table></div>
-        <div class="small mut" style="margin-top:6px">${sbest ? `Sinyal beli paling sering kena TP1 lebih dulu saat zona <b style="color:${ZC[sbest[0]]}">${sbest[0]}</b> (${pc0(sbest[1].tp1)} vs semua ${pc0(sb.tp1)}). ` : ""}Hijau/merah = selisih ≥ 2 poin dari semua sinyal. Sinyal di hari & saham berbeda bisa saling berkaitan, jadi anggap selisih kecil sebagai kebetulan.</div>
-      </div></div></div>
-      <div class="panel"><h3>Level Komponen yang Historis Bagus <span class="fn">peluang IHSG naik 60 hari per kuintil komponen · kotak bergaris = posisi sekarang</span></h3><div class="pb">
-        <div class="tw"><table class="heatt"><thead><tr><th>Komponen</th>${["0–20 (paling takut)", "20–40", "40–60", "60–80", "80–100 (paling serakah)"].map((l) => `<th class="r">${l}</th>`).join("")}</tr></thead><tbody>
-        ${Object.values(hb.comp).map((c) => `<tr><td class="b">${esc(c.label)}</td>${c.q.map((q, i) => { const d = q.up60 != null ? q.up60 - b.up60 : 0, a = Math.min(Math.abs(d) / 0.15, 1);
-          return `<td class="r ${i === c.cur ? "curc" : ""}" style="background:${d > 0 ? `rgba(46,189,107,${(a * 0.55).toFixed(2)})` : `rgba(240,71,79,${(a * 0.55).toFixed(2)})`}" title="${num(q.n60)} hari · rata-rata 60H ${pct(q.r60, 1)} · ${q.ok ? "arah sama di kedua paruh" : "arah TIDAK sama di kedua paruh"}">${pc0(q.up60)}${q.ok ? "" : "<sup class='mut'>?</sup>"}</td>`; }).join("")}</tr>`).join("")}
-        </tbody></table></div>
-        <div class="small mut" style="margin-top:6px">Rata-rata semua hari: ${pc0(b.up60)}. Hijau = lebih sering naik, merah = lebih jarang. <sup>?</sup> = arah selisihnya beda di dua paruh histori (tidak andal). Kuintil = posisi komponen dibanding setahun sebelumnya.</div>
-      </div></div>`;
-  }
-  root.innerHTML = `<div class="stack">${top}${X ? rambuMkt(X) : ""}${sectPanel()}${mid}${hist}${sentV2Panel()}
-  ${probTable()}
-  <div class="grid g12">
-    <div class="panel"><h3>Sentimen Berita per Saham <span class="fn">20 paling positif + 20 paling negatif</span></h3><div class="pb">
-      ${list.map((s) => `<div style="display:grid;grid-template-columns:52px 1fr 36px 40px;gap:6px;align-items:center;padding:2px 0;cursor:pointer" data-t="${s.ticker}">
-        <span class="amb b">${s.ticker}</span>${divBar(s.sent.score - 50, 50)}<span class="r">${num(s.sent.score)}</span><span class="mut r small">${s.sent.n} br</span></div>`).join("") || `<span class="mut">Belum ada berita per saham.</span>`}
-      <div class="note">Skor 50 = netral. Berita dibobot waktu (half-life 3 hari) & ditarik ke netral bila beritanya sedikit.</div></div></div>
-    <div class="panel"><h3>News Feed <span class="fn">${news.length} item</span></h3><div class="pb">
-      <div class="filters"><input id="nq" placeholder="Filter ticker / kata" value="${esc(S.fnews)}"></div>
-      ${news.slice(0, 120).map(newsItem).join("") || `<span class="mut">Tidak ada berita.</span>`}
-    </div></div>
-  </div></div>`;
-  const nq = $("#nq");
-  nq.addEventListener("change", () => { S.fnews = nq.value.trim(); renderView(); });
-  if (X && $("#c-sentx")) {
-    const H = X.hist, ch = mkChart($("#c-sentx"), S.charts, { localization: { priceFormatter: (x) => num(x, 0) } });
-    ch.addAreaSeries({ lineColor: "#ffa028", topColor: "rgba(255,160,40,.30)", bottomColor: "rgba(255,160,40,.02)", lineWidth: 1, priceLineVisible: false, title: "Indeks",
-      priceFormat: { type: "custom", formatter: (x) => num(x, 0), minMove: 1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) })
-      .setData(H.d.map((t, i) => (H.s[i] == null ? null : { time: t, value: H.s[i] })).filter(Boolean));
-    ch.addLineSeries({ color: "#e6e6e6", lineWidth: 1, priceScaleId: "left", priceLineVisible: false, title: "IHSG", priceFormat: { type: "custom", formatter: (x) => num(x, 0), minMove: 1 } })
-      .setData(H.d.map((t, i) => (H.ih[i] == null ? null : { time: t, value: H.ih[i] })).filter(Boolean));
-    ch.applyOptions({ leftPriceScale: { visible: true, borderColor: "#222" } });
-    ch.timeScale().fitContent();
-  }
-  sectChart();
-  const S2 = d.market.sent2;
-  if (S2 && $("#c-sent2")) {
-    const H = S2.market.hist, ch = mkChart($("#c-sent2"), S.charts, { localization: { priceFormatter: (x) => num(x, 0) } });
-    [["pca", "#ffa028", "PCA"], ["kalman", "#4aa3e8", "Kalman"], ["v1", "#8c8c8c", "v1"]].forEach(([k, col, ttl]) => {
-      ch.addLineSeries({ color: col, lineWidth: k === "pca" ? 2 : 1, priceLineVisible: false, title: ttl }).setData(H.d.map((t, i) => (H[k][i] == null ? null : { time: t, value: H[k][i] })).filter(Boolean)); });
-    ch.timeScale().fitContent();
-  }
+  const ser1 = days.map((x) => { const v = sel ? x.t && x.t[sel] : [x.n, x.s]; return v && v[0] ? v : [0, null]; });
+  const ma = ser1.map((_, i) => { let n = 0, s = 0; for (let j = Math.max(0, i - 6); j <= i; j++) if (ser1[j][1] != null) { n += ser1[j][0]; s += ser1[j][0] * ser1[j][1]; } return n ? s / n : null; });
+  const dts = days.map((x) => x.d);
+  const c = mkChart($("#n-c1"), S.charts);
+  c.addHistogramSeries({ priceScaleId: "cnt", color: "rgba(140,140,140,.35)", priceLineVisible: false, lastValueVisible: false }).setData(dts.map((d, i) => ({ time: d, value: ser1[i][0] })));
+  c.priceScale("cnt").applyOptions({ scaleMargins: { top: 0.75, bottom: 0 }, visible: false });
+  const ln = c.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: COL.up, bottomLineColor: COL.down, topFillColor1: "rgba(46,189,107,.2)", topFillColor2: "rgba(46,189,107,0)",
+    bottomFillColor1: "rgba(240,71,79,0)", bottomFillColor2: "rgba(240,71,79,.2)", lineWidth: 2, priceLineVisible: false, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+  ln.setData(dts.map((d, i) => (ma[i] == null ? { time: d } : { time: d, value: ma[i] })));
+  c.timeScale().fitContent();
+  const lg = $("#n-lg"); const set = (i) => { if (lg && i >= 0) lg.innerHTML = `<span class="mut">${dts[i]}</span> skor 7H <b class="${cls(ma[i])}">${ma[i] == null ? "–" : num(ma[i], 2)}</b> · ${num(ser1[i][0])} berita`; };
+  set(dts.length - 1); c.subscribeCrosshairMove((q) => set(q && q.time ? dts.indexOf(q.time) : dts.length - 1));
 }
-
-/* ================= F6 BTEST ================= */
-function vBtest(root) {
-  const b = S.d.backtest, st = b.stats, bs = b.bench;
-  const row = (l, a, x, fmt, good = 1) => `<tr><td class="mut">${l}</td><td class="r b ${a == null ? "" : (good * (a - (x ?? a))) > 0 ? "up" : (good * (a - (x ?? a))) < 0 ? "down" : ""}">${fmt(a)}</td><td class="r">${x == null ? "" : fmt(x)}</td></tr>`;
-  const p = (x) => pct(x, 1), n2 = (x) => num(x, 2);
-  root.innerHTML = `
-  <div class="grid g21">
-    <div class="stack">
-      <div class="panel"><h3>Equity Curve · Strategi vs IHSG <span class="fn">${b.start} → ${b.end} · modal awal ${rupiah(b.equity0)}</span></h3><div class="pb">
-        <div class="chart lg" id="c-eq"><div class="legend" id="lg-eq"></div></div></div></div>
-      <div class="panel"><h3>Drawdown Strategi</h3><div class="pb"><div class="chart sm" id="c-dd"></div></div></div>
-      <div class="panel"><h3>Trade Terakhir</h3><div class="pb"><div class="tw" style="max-height:340px"><table>
-        <thead><tr><th>Ticker</th><th>Masuk</th><th>Keluar</th><th class="r">Harga masuk</th><th class="r">Harga keluar</th><th class="r">Return</th><th class="r">Hari</th><th>Alasan</th></tr></thead>
-        <tbody>${b.trades.map((t) => `<tr data-t="${t.ticker}"><td class="tk">${t.ticker}</td><td>${t.entry_date}</td><td>${t.exit_date}</td><td class="r">${num(t.entry)}</td><td class="r">${num(t.exit)}</td>
-          <td class="r ${cls(t.ret)}">${pct(t.ret, 1)}</td><td class="r">${t.days}</td><td class="mut">${esc(t.reason)}</td></tr>`).join("")}</tbody></table></div></div></div>
-    </div>
-    <div class="stack">
-      <div class="panel"><h3>Statistik</h3><div class="pb"><table><thead><tr><th></th><th class="r">Strategi</th><th class="r">IHSG</th></tr></thead><tbody>
-        ${row("Total return", st.total_return, bs.total_return, p)}${row("CAGR", st.cagr, bs.cagr, p)}${row("Volatilitas", st.vol, bs.vol, (x) => pct(x, 1).replace("+", ""), -1)}
-        ${row("Sharpe", st.sharpe, bs.sharpe, n2)}${row("Sortino", st.sortino, bs.sortino, n2)}${row("Max drawdown", st.max_dd, bs.max_dd, p)}${row("Calmar", st.calmar, bs.calmar, n2)}
-      </tbody></table>
-      <div class="tiles" style="margin-top:8px">
-        <div class="tile"><div class="l">Jumlah trade</div><div class="v">${st.trades}</div></div>
-        <div class="tile"><div class="l">Win rate</div><div class="v">${pct(st.win_rate, 0).replace("+", "")}</div></div>
-        <div class="tile"><div class="l">Payoff</div><div class="v">${num(st.payoff, 2)}</div></div>
-        <div class="tile"><div class="l">Profit factor</div><div class="v ${st.profit_factor >= 1 ? "up" : "down"}">${num(st.profit_factor, 2)}</div></div>
-        <div class="tile"><div class="l">Expectancy/trade</div><div class="v ${cls(st.expectancy)}">${pct(st.expectancy, 2)}</div></div>
-        <div class="tile"><div class="l">Rata-rata hold</div><div class="v">${num(st.avg_days, 1)} hr</div></div>
-        <div class="tile"><div class="l">Modal awal</div><div class="v">${rupiah(b.equity0)}</div></div>
-        <div class="tile"><div class="l">Nilai akhir</div><div class="v ${cls((b.final_equity || b.equity[b.equity.length - 1]) - b.equity0)}">${rupiah(b.final_equity || b.equity[b.equity.length - 1])}</div></div>
-        ${b.lot_skips && b.lot_skips.skipped ? `<div class="tile"><div class="l">Sinyal tak terbeli (lot)</div><div class="v">${b.lot_skips.skipped}<span class="mut small"> / ${b.lot_skips.signals}</span></div></div>` : ""}
-        ${b.lot_skips && b.lot_skips.nofill ? `<div class="tile"><div class="l">Batal: terkunci ARA</div><div class="v">${b.lot_skips.nofill}</div></div>` : ""}
-      </div></div></div>
-      ${b.yearly && b.yearly.length ? `<div class="panel"><h3>Return per Tahun <span class="fn">* = tahun parsial</span></h3><div class="pb"><table>
-        <thead><tr><th>Tahun</th><th class="r">Strategi</th><th class="r">IHSG</th><th class="r">Selisih</th><th class="r">Max DD</th><th class="r">Trade</th></tr></thead>
-        <tbody>${b.yearly.map((y) => `<tr><td>${y.year}${y.partial ? "*" : ""}</td><td class="r b ${cls(y.ret)}">${pct(y.ret, 1)}</td><td class="r ${cls(y.bench)}">${pct(y.bench, 1)}</td>
-          <td class="r ${cls(y.ret - y.bench)}">${pct(y.ret - y.bench, 1)}</td><td class="r">${pct(y.max_dd, 1)}</td><td class="r">${y.trades}</td></tr>`).join("")}</tbody></table>
-        <div class="note">Menang vs IHSG di ${b.yearly.filter((y) => y.ret > y.bench).length} dari ${b.yearly.length} tahun · tahun positif ${b.yearly.filter((y) => y.ret > 0).length} dari ${b.yearly.length}.${b.universe ? ` Saham likuid yang dinilai: ±${b.universe.liquid_start} di awal periode → ±${b.universe.liquid_end} sekarang.` : ""}</div></div></div>` : ""}
-      <div class="panel"><h3>Asumsi & Keterbatasan</h3><div class="pb small"><ul style="margin:0;padding-left:16px">${b.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-        ${S.d.meta.mode === "demo" ? `<div class="callout red" style="margin-top:8px">Hasil di mode demo berasal dari data acak — tidak bermakna untuk menilai strategi.</div>` : ""}</div></div>
-    </div>
-  </div>
-  <div id="qmsig-box" style="margin-top:8px"></div><div id="qmbt-box" style="margin-top:8px"></div><div id="sbt-sum" style="margin-top:8px"></div>`;
-  const c = mkChart($("#c-eq"), S.charts);
-  const s1 = c.addLineSeries({ color: COL.s1, lineWidth: 2, priceLineVisible: false });
-  const s2 = c.addLineSeries({ color: COL.s2, lineWidth: 2, priceLineVisible: false });
-  s1.setData(ser(b.dates, b.equity)); s2.setData(ser(b.dates, b.bench_equity)); c.timeScale().fitContent();
-  const lg = $("#lg-eq");
-  const setLg = (i) => { lg.innerHTML = `<span class="mut">${b.dates[i]}</span><i style="background:${COL.s1}"></i>Strategi ${rupiah(b.equity[i])}<i style="background:${COL.s2}"></i>IHSG ${rupiah(b.bench_equity[i])}`; };
-  setLg(b.dates.length - 1);
-  c.subscribeCrosshairMove((q) => { const i = q && q.time ? b.dates.indexOf(q.time) : -1; setLg(i >= 0 ? i : b.dates.length - 1); });
-  const c2 = mkChart($("#c-dd"), S.charts, { localization: { priceFormatter: (x) => pct(x, 0) } });
-  const dd = c2.addAreaSeries({ lineColor: COL.down, topColor: "rgba(240,71,79,.05)", bottomColor: "rgba(240,71,79,.35)", lineWidth: 1, priceLineVisible: false });
-  dd.setData(ser(b.dates, b.drawdown)); c2.timeScale().fitContent();
-  qmbtLoad();
-  sbtSumLoad();
-  qmsigLoad();
-}
-function qmsigLoad() {
-  const box = $("#qmsig-box"); if (!box) return;
-  const draw = () => { const b = $("#qmsig-box"); if (!b || !S.qmsig) return; const J = S.qmsig, B = J.base, r1 = (x) => (x == null ? "–" : num(x, 2));
-    const row = (lab, o, hl) => `<tr class="${hl ? "hl" : ""}"><td class="b">${esc(lab)}</td><td class="r b ${cls(o.cagr)}">${pct(o.cagr, 1)}</td><td class="r down">${pct(o.mdd, 1)}</td><td class="r">${r1(o.calmar)}</td><td class="r mut">${r1(o.h[0])} / ${r1(o.h[1])}</td><td class="r mut">${num(o.tpy, 0)}</td><td class="r">${rupiah(o.final)}</td></tr>`;
-    b.innerHTML = `<div class="panel"><h3>Sinyal QM vs Sinyal Sekarang <span class="fn">portofolio Rp${num(J.meta.equity / 1e6, 0)} jt · ${esc(J.meta.start)} – ${esc(J.meta.end)} · ${J.meta.n_stocks} saham yang pernah likuid</span></h3><div class="pb">
-      <div class="callout" style="margin-bottom:8px">${J.meta.decision === "GANTI" ? `Ada varian sinyal QM yang lebih baik di kedua paruh data.` : `<b>Sinyal QM tidak lebih baik dari sinyal sekarang di varian mana pun — SIGNAL tetap memakai model momentum + akumulasi.</b>`}</div>
-      <div class="tw"><table><thead><tr><th>Sinyal</th><th class="r">CAGR</th><th class="r">Max DD</th><th class="r">Calmar</th><th class="r">Paruh 1 / 2</th><th class="r">Trade/thn</th><th class="r">Modal akhir</th></tr></thead><tbody>
-        ${row("Sekarang: momentum + akumulasi inflow", B, true)}${J.variants.map((v) => row(v.label, v)).join("")}</tbody></table></div>
-      <div class="note">Sinyal QM: masuk saat skor QM (jumlah vonis 14 model, titik-waktu) mencapai ambang, keluar saat skor &lt; 0; ukuran posisi, slot, dan stop trailing sama dengan model sekarang; urutan kandidat = skor QM. "Tanpa model Negatif" = batas minimum semua model ≥ Netral.</div></div></div>`; };
-  if (S.qmsig === undefined) { S.qmsig = null; fetch("data/qmsig.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { S.qmsig = j || false; if (S.view === "btest") draw(); }).catch(() => { S.qmsig = false; }); }
-  else draw();
-}
-function qmbtLoad() {
-  const box = $("#qmbt-box"); if (!box) return;
-  if (S.qmbt === undefined) { S.qmbt = null; fetch("data/qmbt.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { S.qmbt = j || false; if (S.view === "btest") { const b2 = $("#qmbt-box"); if (b2) b2.innerHTML = qmbtPanel(); } }).catch(() => { S.qmbt = false; }); }
-  box.innerHTML = qmbtPanel();
-}
-function qmbtPanel() {
-  const Q = S.qmbt; if (!Q) return Q === false ? "" : `<div class="panel"><h3>Backtest per Model QM</h3><div class="pb mut">Memuat…</div></div>`;
-  const B = Q.base, M = Q.models || {}, SG = Q.signal || {}, mt = Q.meta || {}, r1 = (x) => (x == null ? "–" : num(x, 2));
-  const cell = (o) => { if (!o) return `<td class="r mut" colspan="3">–</td>`;
-    const better = o.calmar > B.calmar; let tag = o.ok ? `<b class="up">LOLOS</b>` : o.both ? `<span class="amb" title="lebih baik di kedua paruh tapi tidak di atas persentil-90 placebo">kebetulan?</span>` : `<span class="mut">tidak</span>`;
-    if (o.note) tag = `<span class="amb" title="${esc(o.note)}">tidak stabil</span>`;
-    return `<td class="r ${cls(o.cagr - B.cagr)}" title="CAGR ${pct(o.cagr, 1)} · DD ${pct(o.mdd, 1)} · Sharpe ${r1(o.sharpe)} · trade/thn ${num(o.tpy, 0)}${o.frac != null ? ` · ${num(o.frac * 100, 0)}% sinyal tidak dipakai` : ""}">${pct(o.cagr, 1)} / ${pct(o.mdd, 0)}</td><td class="r ${better ? "up" : "down"}" title="paruh 1 / 2: ${r1(o.h[0])} / ${r1(o.h[1])} · p90 placebo ${r1(o.p90)}${o.p_rand != null ? ` · ${num(o.p_rand * 100, 0)}% hasil acak ≥ ini` : ""}">${r1(o.calmar)} <span class="mut small">(${r1(o.h[0])}/${r1(o.h[1])})</span></td><td class="r">${tag}</td>`; };
-  const sr = (k) => { const s = (SG.models || {})[k]; if (!s) return `<td class="r mut">–</td><td class="r mut">–</td>`;
-    const f = (o) => (o && o.m60 != null ? `<span class="${cls(o.m60 - SG.base.m60)}">${pct(o.m60, 1)}</span>` : "–");
-    return `<td class="r small">${num((s.pos.share || 0) * 100, 0)}% / ${num((s.neg.share || 0) * 100, 0)}%</td><td class="r small">${f(s.pos)} · ${f(s.neg)}</td>`; };
-  const keys = Object.keys(M), nOk = keys.filter((k) => ["block", "only", "prio"].some((v) => M[k][v] && M[k][v].ok)).length;
-  const SZ = Q.sizing || {};
-  return `<div class="panel"><h3>Backtest per Model QM <span class="fn">modal Rp${num(mt.equity / 1e6, 0)} jt · ${esc(mt.start || "")} – ${esc(mt.end || "")} · ${num(mt.n_sig)} sinyal beli dinilai titik-waktu</span></h3><div class="pb">
-    <div class="callout" style="margin-bottom:8px">Model sekarang: CAGR <b>${pct(B.cagr, 1)}</b> · max DD <b>${pct(B.mdd, 1)}</b> · Calmar <b>${r1(B.calmar)}</b> (paruh ${r1(B.h[0])} / ${r1(B.h[1])}). ${nOk ? `<b class="up">${nOk} model</b> memperbaiki hasil dan lolos uji kebetulan.` : `<b>Tidak ada model QM yang memperbaiki model sinyal</b> setelah dibandingkan dengan placebo acak — model sinyal tidak diubah; QM tetap sebagai informasi risiko.`}</div>
-    <div class="tw"><table><thead><tr><th rowspan="2">Model</th><th class="r" rowspan="2" title="porsi sinyal beli yang dinilai Positif / Negatif">Positif / Negatif</th><th class="r" rowspan="2" title="rata-rata return 60 hari sinyal yang dinilai Positif · Negatif (semua sinyal ${pct((SG.base || {}).m60, 1)})">Ret 60H Pos · Neg</th>
-      <th class="r" colspan="3">Blokir saat Negatif</th><th class="r" colspan="3">Beli hanya saat Positif</th><th class="r" colspan="3">Prioritas slot</th></tr>
-      <tr>${["", "", ""].map(() => `<th class="r small">CAGR / DD</th><th class="r small">Calmar (paruh)</th><th class="r small">Uji</th>`).join("")}</tr></thead><tbody>
-      ${keys.map((k) => `<tr><td class="b">${esc(M[k].label)}</td>${k === "qms" ? `<td class="r mut small" colspan="2">jumlah Positif − Negatif</td>` : sr(k)}${cell(M[k].block)}${cell(M[k].only)}${cell(M[k].prio)}</tr>`).join("")}
-    </tbody></table></div>
-    ${(mt.dd_sweep || []).length ? `<div class="small mut" style="margin-top:6px">Kepekaan blokir drawdown (30 placebo acak per ambang): ${mt.dd_sweep.map((x) => `DD &lt; ${num(x.th * 100, 0)}%: Calmar ${r1(x.calmar)} vs p90 acak ${r1(x.p90)}`).join(" · ")} → tidak ada yang lolos, jadi tidak dipakai.</div>` : ""}
-    <div class="grid g2" style="margin-top:8px"><div><div class="b small" style="margin-bottom:4px">Kelly model → risiko per trade</div><div class="tw"><table><thead><tr><th>Risiko/trade</th><th class="r">CAGR</th><th class="r">Max DD</th><th class="r">Calmar</th><th class="r">Paruh 1 / 2</th></tr></thead><tbody>
-      ${Object.entries(SZ).map(([r, o]) => `<tr class="${+r === 0.01 ? "hl" : ""}"><td>${(+r * 100).toFixed(2).replace(/\.?0+$/, "").replace(".", ",")}%${+r === 0.01 ? " (sekarang)" : ""}</td><td class="r">${pct(o.cagr, 1)}</td><td class="r">${pct(o.mdd, 1)}</td><td class="r">${r1(o.calmar)}</td><td class="r mut">${r1(o.h[0])} / ${r1(o.h[1])}</td></tr>`).join("")}</tbody></table></div></div>
-      <div class="small mut" style="line-height:1.6">Cara uji: tiap model dihitung ulang di setiap hari sinyal beli hanya dengan data sampai hari itu (GARCH & HMM di-fit ulang tiap bulan), memakai aturan Positif/Netral/Negatif yang sama dengan ringkasan QM. <b>Blokir</b> = sinyal Negatif dilewati; <b>hanya Positif</b> = sinyal Netral/Negatif dilewati; <b>prioritas</b> = saat slot terbatas, saham Positif didahulukan. <b>LOLOS</b> = Calmar lebih baik di kedua paruh data <i>dan</i> di atas persentil-90 placebo (sinyal diblokir/diurutkan secara ACAK dengan porsi sama). "kebetulan?" = lebih baik di kedua paruh tapi masih dalam jangkauan hasil acak. Likuiditas memakai modal Rp10 jt (posisi kecil → hampir selalu Positif). Dijalankan ${esc(mt.run || "")} (${num(mt.minutes, 0)} menit).</div></div>
-  </div></div>`;
-}
-
-
-/* ================= BACKTEST PER SAHAM (engine/stkbt.py): QM saja di GP · DCF di tab DCF ================= */
-async function sbtGet(t) {
-  S.sbt = S.sbt || {};
-  if (t in S.sbt) return S.sbt[t];
-  try { const r = await fetch(`data/sbt/${t}.json`, { cache: "no-store" }); S.sbt[t] = r.ok ? await r.json() : null; } catch { S.sbt[t] = null; }
-  return S.sbt[t];
-}
-function sbtTiles(st, eq0) {
-  const r1 = (x) => (x == null ? "–" : pct(x, 1));
-  return `<div class="tiles">${tl("Modal akhir", rupiah(st.final), `dari ${rupiah(eq0)}`, cls(st.tot))}${tl("Total return", r1(st.tot), `${num(st.years, 1)} tahun`, cls(st.tot))}
-    ${tl("CAGR", r1(st.cagr), "per tahun", cls(st.cagr))}${tl("Max drawdown", pct(st.mdd, 1), "", "down")}
-    ${tl("Trade selesai", num(st.trades), st.win != null ? `kena harga wajar ${num(st.win * 100, 0)}% untung` : "", "")}${tl("Rata-rata pegang", st.hold != null ? num(st.hold, 0) + " hari" : "–", st.avg != null ? `rata-rata ${pct(st.avg, 1)}/trade` : "", "")}
-    ${tl("Waktu di pasar", st.expo != null ? num(st.expo * 100, 0) + "%" : "–", "sisanya kas", "")}</div>
-    <div class="small mut" style="margin-top:4px">Pembanding di periode sama — tahan terus: total ${r1(st.bh_tot)}, CAGR ${r1(st.bh_cagr)}, max DD ${pct(st.bh_mdd, 1)}.</div>`;
-}
-function sbtTrades(tr) {
-  if (!tr || !tr.length) return `<div class="mut small">Belum ada transaksi — harga belum pernah di bawah batas beli${""}.</div>`;
-  return `<div class="tw" style="max-height:220px;overflow:auto"><table><thead><tr><th>Beli</th><th class="r">Harga</th><th>Jual di harga wajar</th><th class="r">Harga</th><th class="r">Hari</th><th class="r">Return</th></tr></thead><tbody>
-    ${tr.slice().reverse().map((x) => `<tr><td>${esc(x.d0)}</td><td class="r">${num(x.p0)}</td><td>${x.open ? `<span class="amb">masih dipegang</span>` : esc(x.d1)}</td><td class="r">${num(x.p1)}</td><td class="r mut">${num(x.days)}</td><td class="r b ${cls(x.ret)}">${pct(x.ret, 1)}</td></tr>`).join("")}</tbody></table></div>`;
-}
-const sbtAdd = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-// harga wajar titik-waktu per tahun buku — sama dengan fv_series di engine/stkbt.py
-function sbtFV(s, f, fs, a, D) {
-  const A = fs && fs.a, out = { fv: new Array(D.length).fill(null), years: [] };
-  if (!f) return Object.assign(out, { why: "data fundamental tidak tersedia" });
-  if (!A || !A.p || !A.p.length) return Object.assign(out, { why: "laporan tahunan tidak tersedia" });
-  const fx = fxOf(f.cur), sh = f.shares;
-  if (!fx) return Object.assign(out, { why: `mata uang laporan ${f.cur} belum didukung` });
-  if (!sh) return Object.assign(out, { why: "jumlah saham tidak tersedia" });
-  const fin = s.sector === "Financials", col = (k) => A[k] || [];
-  const fcf = col("fcf"), rev = col("rev"), debt = col("debt"), cash = col("cash"), ni = col("ni"), eq = col("eq");
-  A.p.forEach((p, i) => {
-    let v = null, how = null, g = null, base = null, nd = null;
-    if (!fin) {
-      const h = fcf.slice(Math.max(0, i - 2), i + 1).filter((x) => x != null);
-      base = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
-      if (a.gAuto) { const rv = A.p.slice(0, i + 1).map((q, k) => [+String(q).slice(0, 4), rev[k]]).filter((x) => x[1] > 0); g = 0.08;
-        if (rv.length >= 2 && rv[rv.length - 1][0] > rv[0][0]) g = Math.pow(rv[rv.length - 1][1] / rv[0][1], 1 / (rv[rv.length - 1][0] - rv[0][0])) - 1;
-        g = Math.round(Math.max(0.02, Math.min(0.15, g)) * 100) / 100; } else g = a.g;
-      nd = debt[i] != null || cash[i] != null ? ((debt[i] || 0) - (cash[i] || 0)) * fx : 0;
-      if (base > 0 && a.w - a.tg >= 0.02) { let c = base * fx, pv = 0; for (let k = 1; k <= 5; k++) { c *= 1 + g; pv += c / Math.pow(1 + a.w, k); }
-        const vv = (pv + (c * (1 + a.tg)) / (a.w - a.tg) / Math.pow(1 + a.w, 5) - nd) / sh; if (vv > 0) { v = vv; how = "DCF"; } }
-    }
-    if (v == null && eq[i] > 0 && ni[i] != null) { const roe = ni[i] / eq[i]; if (roe > a.tg && a.coe - a.tg >= 0.02) { v = ((eq[i] * fx) / sh) * ((roe - a.tg) / (a.coe - a.tg)); how = "PBV–ROE"; } }
-    const end = (A.end && A.end[i]) || `${String(p).slice(0, 4)}-12-31`, avail = sbtAdd(end, 95);
-    out.years.push({ y: String(p).slice(0, 4), avail, fv: v, how, g, base: base != null ? base * fx : null, nd });
-    if (v > 0) for (let t = 0; t < D.length; t++) if (D[t] >= avail) out.fv[t] = v;
-  });
-  if (!out.fv.some((x) => x > 0)) out.why = fin ? "harga wajar tidak bisa dihitung (ROE di bawah pertumbuhan / ekuitas tidak tersedia)" : "harga wajar tidak bisa dihitung (FCF negatif dan ROE tidak mendukung)";
-  return out;
-}
-// beli saja; jual tepat di harga wajar — sama dengan sim_fv di engine/stkbt.py
-function sbtSim(R, fv, sc, mos) {
-  const D = R.d, n = D.length, eq0 = R.eq0, fb = R.fb, fsl = R.fs, eq = new Array(n).fill(null), trades = [];
-  let cash = eq0, sh = 0, pend = false, cur = null, start = null;
-  for (let t = 0; t < n; t++) {
-    const o = R.o[t], h = R.h[t], c = R.c[t];
-    if (pend && sh === 0) { const px = o > 0 ? o : c; const lots = px > 0 ? Math.floor(cash / (px * 100 * (1 + fb))) : 0;
-      if (lots > 0) { sh = lots * 100; cur = { d0: D[t], p0: px, c0: sh * px * (1 + fb) }; cash -= cur.c0; } pend = false; }
-    if (sh > 0 && fv[t] > 0) { const sp = o != null && o >= fv[t] ? o : h != null && h >= fv[t] ? fv[t] : null;
-      if (sp) { cash += sh * sp * (1 - fsl); Object.assign(cur, { d1: D[t], p1: sp, ret: (sh * sp * (1 - fsl)) / cur.c0 - 1, days: Math.round((Date.parse(D[t]) - Date.parse(cur.d0)) / 864e5) }); trades.push(cur); cur = null; sh = 0; } }
-    if (c != null) eq[t] = cash + sh * c;
-    const ok = fv[t] > 0 && (!sc || sc[t] != null);
-    if (ok && start == null) start = t;
-    if (sh === 0 && !pend && ok && c != null && c < fv[t] * (1 - mos) && (!sc || sc[t] > 0)) pend = true;
-  }
-  if (cur) { const last = R.c.filter((x) => x != null).pop(); Object.assign(cur, { d1: null, p1: last, ret: (sh * last * (1 - fsl)) / cur.c0 - 1, days: Math.round((Date.parse(D[n - 1]) - Date.parse(cur.d0)) / 864e5), open: true }); trades.push(cur); }
-  return { eq, trades, start };
-}
-function sbtStats(R, eq, trades, start) {
-  if (start == null) return null;
-  const D = R.d, e = [], cc = [];
-  for (let t = start; t < D.length; t++) { if (eq[t] != null) e.push(eq[t]); if (R.c[t] != null) cc.push(R.c[t]); }
-  if (e.length < 60) return null;
-  const yrs = (Date.parse(D[D.length - 1]) - Date.parse(D[start])) / (365.25 * 864e5), eq0 = R.eq0, last = e[e.length - 1];
-  const mdd = (arr) => { let pk = -Infinity, m = 0; arr.forEach((x) => { pk = Math.max(pk, x); m = Math.min(m, x / pk - 1); }); return m; };
-  const p0 = R.o[start + 1] || R.c[start], bh = cc[cc.length - 1] / p0 - 1;
-  const closed = trades.filter((x) => !x.open), rets = closed.map((x) => x.ret);
-  let inpos = 0; trades.forEach((x) => { inpos += ((x.d1 ? Date.parse(x.d1) : Date.parse(D[D.length - 1])) - Date.parse(x.d0)) / 864e5; });
-  return { start: D[start], end: D[D.length - 1], years: yrs, final: last, tot: last / eq0 - 1, cagr: yrs > 0.3 && last > 0 ? Math.pow(last / eq0, 1 / yrs) - 1 : null, mdd: mdd(e),
-    trades: closed.length, win: rets.length ? rets.filter((x) => x > 0).length / rets.length : null, avg: rets.length ? rets.reduce((x, y) => x + y, 0) / rets.length : null,
-    hold: closed.length ? closed.reduce((x, y) => x + y.days, 0) / closed.length : null, expo: inpos / Math.max(1, (Date.parse(D[D.length - 1]) - Date.parse(D[start])) / 864e5),
-    bh_tot: bh, bh_cagr: yrs > 0.3 && bh > -1 ? Math.pow(1 + bh, 1 / yrs) - 1 : null, bh_mdd: mdd(cc) };
-}
-async function sbtLoad(s, kind) {
-  const id = kind === "qm" ? "#sbt-qm" : "#sbt-dcf", title = kind === "qm" ? "Backtest QM" : "Backtest DCF";
-  const box = $(id); if (!box) return;
-  if (!box.innerHTML) box.innerHTML = `<div class="panel"><h3>${title} · ${s.ticker}</h3><div class="pb mut">Memuat…</div></div>`;
-  const [R, fund, fs] = await Promise.all([sbtGet(s.ticker), loadFund().catch(() => null), loadFs(s.ticker).catch(() => null)]);
-  const box2 = $(id); if (!box2 || S.ticker !== s.ticker) return;
-  const head = (inner) => `<div class="panel"><h3>${title} · ${s.ticker}</h3><div class="pb">${inner}</div></div>`;
-  if (!R) { box2.innerHTML = head(`<div class="callout">Backtest per saham hanya dihitung untuk saham likuid dan diperbarui tiap minggu — ${s.ticker} belum ada di hasil terakhir.</div>`); return; }
-  const f = ((fund && fund.items) || {})[s.ticker], a = f ? valAssump(s, f) : null, mos = store.get("val", {}).mos ?? 0;
-  const FV = a ? sbtFV(s, f, fs, a, R.d) : { fv: [], years: [], why: "data fundamental tidak tersedia" };
-  const ctl = `<div class="filters" style="margin:4px 0 8px;align-items:center;flex-wrap:wrap"><label class="small">Margin of safety (beli di bawah harga wajar −x%) <input id="v-mos" type="number" step="5" min="0" max="60" value="${Math.round(mos * 100)}" style="width:60px"> %</label>
-    <span class="small mut" style="margin-left:10px">Asumsi harga wajar: WACC ${a ? pct(a.w, 1).replace("+", "") : "–"} · terminal ${a ? pct(a.tg, 1).replace("+", "") : "–"} · biaya ekuitas ${a ? pct(a.coe, 1).replace("+", "") : "–"} · pertumbuhan ${a ? (a.gAuto ? "otomatis per tahun (CAGR pendapatan)" : pct(a.g, 1).replace("+", "")) : "–"} — ubah di tab DCF</span></div>`;
-  const ytab = FV.years.length ? `<div class="tw"><table><thead><tr><th>Tahun buku</th><th>Dipakai mulai</th><th>Metode</th><th class="r">FCF dasar</th><th class="r">Tumbuh</th><th class="r">Utang bersih</th><th class="r">Harga wajar</th></tr></thead><tbody>
-    ${FV.years.map((y) => `<tr><td>${esc(y.y)}</td><td class="mut">${esc(y.avail)}</td><td class="mut">${y.how || "–"}</td><td class="r">${y.base == null ? "–" : rp(y.base / 1e9, false)}</td><td class="r">${y.g == null ? "–" : pct(y.g, 0)}</td><td class="r">${y.nd == null ? "–" : rp(y.nd / 1e9, false)}</td><td class="r b">${y.fv > 0 ? num(y.fv) : `<span class="mut">–</span>`}</td></tr>`).join("")}</tbody></table></div>` : "";
-  if (kind === "qm") { sbtQM(s, R, FV, mos, box2); return; }
-  if (FV.why) { box2.innerHTML = head(`${ctl}<div class="callout">Tidak bisa di-backtest: ${esc(FV.why)}.</div>${ytab}`); return; }
-  const sim = sbtSim(R, FV.fv, null, mos), st = sbtStats(R, sim.eq, sim.trades, sim.start);
-  if (!st) { box2.innerHTML = head(`${ctl}<div class="callout">Periode dengan harga wajar${kind === "qm" ? " dan skor QM" : ""} terlalu pendek untuk ${s.ticker}.</div>${ytab}`); return; }
-  const fvNow = FV.fv[FV.fv.length - 1], holding = sim.trades.length && sim.trades[sim.trades.length - 1].open;
-  const rule = kind === "qm" ? `beli saat skor QM &gt; 0 dan harga &lt; harga wajar${mos ? ` −${Math.round(mos * 100)}%` : ""} · jual di harga wajar` : `beli saat harga &lt; harga wajar${mos ? ` −${Math.round(mos * 100)}%` : ""} · jual di harga wajar`;
-  box2.innerHTML = `<div class="panel"><h3>${title} · ${s.ticker} <span class="fn">modal Rp${num(R.eq0 / 1e6, 0)} jt · beli saja · ${rule} · ${esc(st.start)} – ${esc(st.end)}</span></h3><div class="pb">
-    ${ctl}${sbtTiles(st, R.eq0)}
-    <div class="small" style="margin:6px 0">Harga wajar sekarang <b class="amb">${num(fvNow)}</b>${mos ? ` · batas beli <b>${num(fvNow * (1 - mos))}</b>` : ""} vs harga ${num(s.last)} → strategi sedang <b>${holding ? "PEGANG saham (menunggu harga wajar)" : "di KAS"}</b>.</div>
-    <div class="small mut">Harga (putih) · harga wajar (oranye)${mos ? " · batas beli (oranye putus-putus)" : ""}${kind === "qm" ? " · skor QM (batang bawah)" : ""} · B = beli, S = jual di harga wajar</div>
-    <div class="chart" id="${id.slice(1)}-c1" style="height:280px"></div>
-    <div class="small mut" style="margin-top:6px">Nilai portofolio (Rp)</div><div class="chart" id="${id.slice(1)}-c2" style="height:150px"></div>
-    <div class="grid g2" style="margin-top:8px"><div><div class="b small" style="margin-bottom:4px">Harga wajar per tahun buku</div>${ytab}</div><div><div class="b small" style="margin-bottom:4px">Riwayat transaksi</div>${sbtTrades(sim.trades)}</div></div>
-    <div class="note">Posisi beli saja (tanpa short, tanpa stop loss). Beli di harga pembukaan hari berikutnya; jual dengan order di harga wajar (kalau harga dibuka di atas harga wajar, terjual di harga pembukaan). Harga wajar dihitung ulang per tahun buku dengan asumsi tab DCF dan baru dipakai 95 hari setelah tutup buku; DCF untuk perusahaan non-keuangan dengan FCF positif, selain itu PBV wajar dari ROE. Jumlah saham memakai angka sekarang; laporan Yahoo ±4–5 tahun, jadi periodenya pendek.${kind === "qm" ? " Skor QM = jumlah vonis 14 model ringkasan QM, dihitung ulang tiap hari hanya dengan data sampai hari itu." : ""} Lot 100, fee beli/jual. Data ${esc(R.asof)}, diperbarui tiap minggu.</div>
-  </div></div>`;
-  const D = R.d, fmt = { localization: { priceFormatter: (x) => num(x, 0) } };
-  const c1 = mkChart($(id + "-c1"), S.dcharts, fmt);
-  const ps = c1.addLineSeries({ color: "#e6e6e6", lineWidth: 1, priceLineVisible: false, title: "Harga" });
-  ps.setData(D.map((d, i) => (R.c[i] == null ? null : { time: d, value: R.c[i] })).filter(Boolean));
-  const mk = [];
-  sim.trades.forEach((x) => { mk.push({ time: x.d0, position: "belowBar", color: COL.up, shape: "arrowUp", text: "B" }); if (x.d1) mk.push({ time: x.d1, position: "aboveBar", color: "#ffa028", shape: "arrowDown", text: "S" }); });
-  ps.setMarkers(mk.sort((p, q) => (p.time < q.time ? -1 : p.time > q.time ? 1 : 0)));
-  c1.addLineSeries({ color: "#ffa028", lineWidth: 2, lineType: 1, priceLineVisible: false, title: "Wajar" }).setData(D.map((d, i) => (FV.fv[i] > 0 ? { time: d, value: FV.fv[i] } : null)).filter(Boolean));
-  if (mos) c1.addLineSeries({ color: "#ffa028", lineWidth: 1, lineStyle: 2, lineType: 1, priceLineVisible: false, lastValueVisible: false }).setData(D.map((d, i) => (FV.fv[i] > 0 ? { time: d, value: FV.fv[i] * (1 - mos) } : null)).filter(Boolean));
-  if (kind === "qm") {
-    const H = c1.addHistogramSeries({ priceScaleId: "sc", priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x) => num(x, 0) } });
-    H.setData(D.map((d, i) => (R.sc[i] == null ? null : { time: d, value: R.sc[i], color: R.sc[i] > 0 ? "rgba(46,189,107,.5)" : R.sc[i] < 0 ? "rgba(240,71,79,.5)" : "rgba(150,150,150,.35)" })).filter(Boolean));
-    c1.priceScale("sc").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 }, visible: false });
-  }
-  c1.timeScale().fitContent();
-  const c2 = mkChart($(id + "-c2"), S.dcharts, { localization: { priceFormatter: (x) => (Math.abs(x) >= 1e6 ? num(x / 1e6, 1) + " jt" : num(x, 0)) } });
-  const es = c2.addLineSeries({ color: COL.s1, lineWidth: 2, priceLineVisible: false, title: "Portofolio" });
-  es.setData(D.map((d, i) => (i < sim.start || sim.eq[i] == null ? null : { time: d, value: sim.eq[i] })).filter(Boolean));
-  es.createPriceLine({ price: R.eq0, color: "#555", lineWidth: 1, lineStyle: 2, title: "modal" });
-  c2.timeScale().fitContent();
-}
-
-// ---- Backtest QM (aturan v0.27) + batas minimum per model ----
-const QMK = [["vol", "Volatilitas (GJR-GARCH)"], ["beta", "Beta ke IHSG"], ["downside", "Beta sisi turun"], ["alpha", "Alfa faktor BEI"], ["hmm", "Rezim (HMM)"],
-  ["beh", "Perilaku harga (VR/OU)"], ["tail", "Risiko ekor (VaR99)"], ["jump", "Lompatan & ARA"], ["dd", "Drawdown"], ["liq", "Likuiditas & eksekusi"],
-  ["prob", "Peluang historis sinyal"], ["kplan", "Kelly rencana trade"], ["kmodel", "Kelly model"], ["sent", "Sentimen saham"]];
-const qmDec = (str) => Array.from(str || "", (ch) => (ch === "+" ? 1 : ch === "-" ? -1 : ch === "0" ? 0 : null));
-function qmStrip(arr, D) {           // bar riwayat vonis per minggu
-  const W = 260, wk = []; let last = null;
-  for (let i = 0; i < D.length; i++) { const k = D[i].slice(0, 7) + (Date.parse(D[i]) / 864e5 / 7 | 0); if (k !== last) { wk.push(arr[i]); last = k; } else wk[wk.length - 1] = arr[i]; }
-  const w = W / Math.max(1, wk.length);
-  return `<svg viewBox="0 0 ${W} 12" preserveAspectRatio="none" style="width:${W}px;height:12px;display:block">${wk.map((v, i) => `<rect x="${(i * w).toFixed(2)}" y="0" width="${(w + 0.3).toFixed(2)}" height="12" fill="${v == null ? "#1a1a1a" : v > 0 ? "#2ebd6b" : v < 0 ? "#f0474f" : "#555"}"/>`).join("")}</svg>`;
-}
-function sbtSimQM(R, sc, ok) {       // sama dengan sim_qm di engine/stkbt.py
-  const D = R.d, n = D.length, eq0 = R.eq0, fb = R.fb, fsl = R.fs, eq = new Array(n).fill(null), trades = [];
-  let cash = eq0, sh = 0, pend = null, cur = null, start = null;
-  for (let t = 0; t < n; t++) {
-    const o = R.o[t], c = R.c[t];
-    if (pend != null) { const px = o > 0 ? o : c;
-      if (pend === 1 && sh === 0 && px > 0) { const lots = Math.floor(cash / (px * 100 * (1 + fb))); if (lots > 0) { sh = lots * 100; cur = { d0: D[t], p0: px, c0: sh * px * (1 + fb) }; cash -= cur.c0; } }
-      else if (pend === 0 && sh > 0 && px > 0) { cash += sh * px * (1 - fsl); Object.assign(cur, { d1: D[t], p1: px, ret: (sh * px * (1 - fsl)) / cur.c0 - 1, days: Math.round((Date.parse(D[t]) - Date.parse(cur.d0)) / 864e5) }); trades.push(cur); cur = null; sh = 0; }
-      pend = null; }
-    if (c != null) eq[t] = cash + sh * c;
-    if (sc[t] == null) continue;
-    if (start == null) start = t;
-    const good = !ok || ok[t];
-    if (sh === 0 && sc[t] > 0 && good) pend = 1; else if (sh > 0 && (sc[t] < 0 || !good)) pend = 0;
-  }
-  if (cur) { const last = R.c.filter((x) => x != null).pop(); Object.assign(cur, { d1: null, p1: last, ret: (sh * last * (1 - fsl)) / cur.c0 - 1, days: Math.round((Date.parse(D[n - 1]) - Date.parse(cur.d0)) / 864e5), open: true }); trades.push(cur); }
-  return { eq, trades, start };
-}
-function sbtQM(s, R, FV, mos, box) {
-  const D = R.d, n = D.length, V = {}, mins = store.get("qmmin", {});
-  QMK.forEach(([k]) => { V[k] = qmDec((R.vs || {})[k]); });
-  V.dcf = D.map((_, i) => (FV.fv[i] > 0 && R.c[i] != null ? (R.c[i] < FV.fv[i] * (1 - mos) ? 1 : R.c[i] < FV.fv[i] ? 0 : -1) : null));
-  const sc = D.map((_, i) => { let a = 0, m = 0; QMK.forEach(([k]) => { const v = V[k][i]; if (v != null) { a++; m += v; } }); return a >= 10 ? m : null; });
-  const act = Object.entries(mins).filter(([, v]) => v === "0" || v === "1");
-  const ok = act.length ? D.map((_, i) => act.every(([k, v]) => V[k] && V[k][i] != null && V[k][i] >= +v)) : null;
-  const sim = sbtSimQM(R, sc, ok), st = sbtStats(R, sim.eq, sim.trades, sim.start);
-  const lab = Object.fromEntries(QMK.concat([["dcf", "Valuasi DCF (harga vs wajar)"]]));
-  const nowv = (k) => { const a = V[k]; for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; };
-  const chip = (v) => (v == null ? `<span class="mut">–</span>` : v > 0 ? `<b class="up">Positif</b>` : v < 0 ? `<b class="down">Negatif</b>` : `<span class="mut">Netral</span>`);
-  const share = (k) => { const a = V[k].filter((x) => x != null); return a.length ? Math.round((a.filter((x) => x > 0).length / a.length) * 100) : null; };
-  const rows = QMK.map(([k]) => k).concat(["dcf"]).map((k) => `<tr class="${mins[k] ? "hl" : ""}"><td class="b">${esc(lab[k])}</td><td>${qmStrip(V[k], D)}</td><td class="r small mut">${share(k) == null ? "–" : share(k) + "%"}</td><td>${chip(nowv(k))}</td>
-    <td><select data-qmmin="${k}" class="small"><option value="">abaikan</option><option value="0" ${mins[k] === "0" ? "selected" : ""}>min. Netral</option><option value="1" ${mins[k] === "1" ? "selected" : ""}>harus Positif</option></select></td></tr>`).join("");
-  const scNow = sc[n - 1], holding = sim.trades.length && sim.trades[sim.trades.length - 1].open;
-  const okNow = ok ? ok[n - 1] : true;
-  const ruleTxt = `beli saat skor QM &gt; 0${act.length ? ` dan ${act.length} batas minimum terpenuhi` : ""} · jual saat skor &lt; 0${act.length ? " atau batas gugur" : ""}`;
-  box.innerHTML = `<div class="panel"><h3>Backtest QM · ${s.ticker} <span class="fn">modal Rp${num(R.eq0 / 1e6, 0)} jt · beli saja · ${ruleTxt}${st ? ` · ${esc(st.start)} – ${esc(st.end)}` : ""}</span></h3><div class="pb">
-    ${st ? sbtTiles(st, R.eq0) : `<div class="callout">Belum ada periode yang memenuhi syarat.</div>`}
-    <div class="small" style="margin:6px 0">Skor QM sekarang <b class="${cls(scNow)}">${scNow == null ? "–" : (scNow > 0 ? "+" : "") + scNow}</b>${act.length ? ` · batas minimum ${okNow ? `<b class="up">terpenuhi</b>` : `<b class="down">belum terpenuhi</b>`}` : ""} → strategi sedang <b>${holding ? "PEGANG saham" : "di KAS"}</b>.</div>
-    ${R.mom ? (() => { const m = R.mom, d = st && st.cagr != null && m.cagr != null ? st.cagr - m.cagr : null;
-      return `<div class="callout" style="margin:6px 0">Pembanding — <b>strategi momentum</b> (sinyal sekarang) di ${s.ticker} saja, modal sama, ${esc(m.start)} – ${esc(m.end)}: CAGR <b class="${cls(m.cagr)}">${m.cagr == null ? "–" : pct(m.cagr, 1)}</b>, max DD ${pct(m.mdd, 1)}, ${num(m.trades)} trade, di pasar ${num((m.expo || 0) * 100, 0)}% waktu.${d != null ? ` QM ${d > 0 ? `<b class="up">unggul ${num(d * 100, 1)} poin</b>` : `<b class="down">kalah ${num(-d * 100, 1)} poin</b>`} per tahun.` : ""}</div>`; })() : ""}
-    <div class="small mut">Harga (putih) · skor QM (batang bawah) · B = beli, S = jual</div>
-    <div class="chart" id="sbt-qm-c1" style="height:270px"></div>
-    <div class="small mut" style="margin-top:6px">Nilai portofolio (Rp)</div><div class="chart" id="sbt-qm-c2" style="height:140px"></div>
-    <div class="b small" style="margin:10px 0 4px">Batas minimum per model <span class="mut">— bar = vonis tiap minggu sejak ${esc(D[0].slice(0, 4))} (hijau Positif · abu Netral · merah Negatif · gelap belum ada) · berlaku untuk semua saham</span></div>
-    <div class="tw"><table><thead><tr><th>Model</th><th>Riwayat vonis</th><th class="r" title="porsi hari Positif">Positif</th><th>Sekarang</th><th>Batas minimum</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="filters" style="margin-top:6px;align-items:center"><label class="small">Margin of safety untuk Valuasi DCF <input id="v-mos" type="number" step="5" min="0" max="60" value="${Math.round(mos * 100)}" style="width:60px"> %</label>
-      <button data-qmreset="1" class="small" style="margin-left:10px">Hapus semua batas</button></div>
-    <div class="b small" style="margin:10px 0 4px">Riwayat transaksi</div>${sbtTrades(sim.trades)}
-    <div class="note">Aturan dasar (v0.27): beli saat skor QM &gt; 0, jual saat &lt; 0. Batas minimum: "min. Netral" = model itu tidak boleh Negatif, "harus Positif" = wajib Positif; kalau batas gugur saat memegang saham → jual. Valuasi DCF Positif bila harga di bawah harga wajar −margin, Netral bila di bawah harga wajar, Negatif bila di atasnya (harga wajar baru ada ±2022, jadi batas DCF memendekkan periode). Skor QM = jumlah vonis 14 model, dihitung ulang tiap hari hanya dengan data sampai hari itu. Order di harga pembukaan hari berikutnya, lot 100, fee beli/jual, tanpa stop loss. Data ${esc(R.asof)}, diperbarui tiap minggu.</div>
-  </div></div>`;
-  disposeCharts(S.qmc || []); S.qmc = [];
-  const c1 = mkChart($("#sbt-qm-c1"), S.qmc, { localization: { priceFormatter: (x) => num(x, 0) } });
-  const ps = c1.addLineSeries({ color: "#e6e6e6", lineWidth: 1, priceLineVisible: false, title: "Harga" });
-  ps.setData(D.map((d, i) => (R.c[i] == null ? null : { time: d, value: R.c[i] })).filter(Boolean));
-  const mk = []; sim.trades.forEach((x) => { mk.push({ time: x.d0, position: "belowBar", color: COL.up, shape: "arrowUp", text: "B" }); if (x.d1) mk.push({ time: x.d1, position: "aboveBar", color: COL.down, shape: "arrowDown", text: "S" }); });
-  ps.setMarkers(mk.sort((p, q) => (p.time < q.time ? -1 : p.time > q.time ? 1 : 0)));
-  if (FV.fv.some((x) => x > 0)) c1.addLineSeries({ color: "#ffa028", lineWidth: 1, lineType: 1, priceLineVisible: false, title: "Wajar" }).setData(D.map((d, i) => (FV.fv[i] > 0 ? { time: d, value: FV.fv[i] } : null)).filter(Boolean));
-  const H = c1.addHistogramSeries({ priceScaleId: "sc", priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: (x) => num(x, 0) } });
-  H.setData(D.map((d, i) => (sc[i] == null ? null : { time: d, value: sc[i], color: sc[i] > 0 ? "rgba(46,189,107,.5)" : sc[i] < 0 ? "rgba(240,71,79,.5)" : "rgba(150,150,150,.35)" })).filter(Boolean));
-  c1.priceScale("sc").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 }, visible: false });
-  c1.timeScale().fitContent();
-  const c2 = mkChart($("#sbt-qm-c2"), S.qmc, { localization: { priceFormatter: (x) => (Math.abs(x) >= 1e6 ? num(x / 1e6, 1) + " jt" : num(x, 0)) } });
-  const es = c2.addLineSeries({ color: COL.s1, lineWidth: 2, priceLineVisible: false, title: "Portofolio" });
-  es.setData(D.map((d, i) => (sim.start == null || i < sim.start || sim.eq[i] == null ? null : { time: d, value: sim.eq[i] })).filter(Boolean));
-  es.createPriceLine({ price: R.eq0, color: "#555", lineWidth: 1, lineStyle: 2, title: "modal" });
-  c2.timeScale().fitContent();
-}
-// ringkasan semua saham (F6 BTEST)
-function sbtSumLoad() {
-  const box = $("#sbt-sum"); if (!box) return;
-  if (S.sbtSum === undefined) { S.sbtSum = null; fetch("data/sbt/_summary.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { S.sbtSum = j || false; const b = $("#sbt-sum"); if (b && S.view === "btest") b.innerHTML = sbtSumPanel(); }).catch(() => { S.sbtSum = false; }); }
-  box.innerHTML = sbtSumPanel();
-}
-function sbtSumPanel() {
-  const J = S.sbtSum; if (!J) return J === false ? "" : `<div class="panel"><h3>Backtest per Saham</h3><div class="pb mut">Memuat…</div></div>`;
-  const M = J.meta, sk = S.sbtSort || "diff", r1 = (x) => (x == null ? "–" : pct(x, 1)), onlyWin = !!S.sbtWin;
-  const dq = (o) => (o.qm && o.mom && o.qm.cagr != null && o.mom.cagr != null ? o.qm.cagr - o.mom.cagr : null);
-  let rows = Object.entries(J.stocks).map(([t, o]) => ({ t, o, s: stock(t), d: dq(o) }));
-  if (onlyWin) rows = rows.filter((x) => x.d != null && x.d > 0);
-  const key = (x) => (sk === "diff" ? x.d : sk === "mom" ? (x.o.mom ? x.o.mom.cagr : null) : sk === "dcf" ? (x.o.dcf ? x.o.dcf.cagr : null) : sk === "bh" ? (x.o.qm ? x.o.qm.bh_cagr : null) : sk === "now" ? x.o.qm_now : x.o.qm ? x.o.qm.cagr : null);
-  rows.sort((a, b) => (key(b) ?? -1e9) - (key(a) ?? -1e9));
-  const ag = (A, lab) => (!A || !A.n ? "" : `<div class="tile"><div class="l">${lab} · ${A.n} saham</div><div class="v ${cls(A.cagr_med)}">${r1(A.cagr_med)}</div><div class="small mut">median CAGR${A.bh_med != null ? ` · tahan terus ${r1(A.bh_med)}<br>mengalahkan tahan terus ${num((A.beat || 0) * 100, 0)}% saham` : ""} · DD median ${pct(A.mdd_med, 0)}</div></div>`);
-  const vm = M.vs_mom || {};
-  return `<div class="panel"><h3>Backtest per Saham <span class="fn">modal Rp${num(M.eq0 / 1e6, 0)} jt per saham · ${M.n} saham likuid · data ${esc(M.asof)} · klik saham → chart di halamannya</span></h3><div class="pb">
-    <div class="tiles" style="margin-bottom:8px">${ag(M.qm, "QM saja")}${ag(M.mom, "Momentum (sinyal sekarang)")}${ag(M.dcf, "DCF")}
-      ${vm.n ? `<div class="tile"><div class="l">QM mengalahkan momentum</div><div class="v ${vm.qm_win * 2 > vm.n ? "up" : "down"}">${vm.qm_win} / ${vm.n}</div><div class="small mut">saham dengan CAGR QM &gt; CAGR momentum di periode yang sama</div></div>` : ""}</div>
-    <div class="filters" style="margin-bottom:6px;align-items:center"><button data-sbtwin="1" class="${onlyWin ? "on" : ""}">Hanya QM &gt; Momentum</button><span class="mut small" style="margin-left:10px">Urut</span>${[["diff", "QM − Momentum"], ["qm", "CAGR QM"], ["mom", "CAGR Momentum"], ["dcf", "CAGR DCF"], ["bh", "Tahan terus"], ["now", "Skor QM sekarang"]].map(([k, l]) => `<button data-sbts="${k}" class="${sk === k ? "on" : ""}">${l}</button>`).join("")}<span class="mut small" style="margin-left:10px">${rows.length} saham</span></div>
-    <div class="tw" style="max-height:560px;overflow:auto"><table><thead><tr><th>Saham</th><th class="r">Skor QM</th><th class="r">QM: CAGR</th><th class="r">Max DD</th><th class="r">Trade</th><th class="r">Momentum: CAGR</th><th class="r">Max DD</th><th class="r">Trade</th><th class="r" title="CAGR QM dikurangi CAGR momentum">QM − Mom</th><th class="r">Tahan terus</th><th class="r">DCF: CAGR</th><th class="r">Max DD</th></tr></thead><tbody>
-      ${rows.map((x) => { const q = x.o.qm || {}, m = x.o.mom || {}, d = x.o.dcf; return `<tr ${x.s ? `data-t="${x.t}" style="cursor:pointer"` : `title="belum ada di data dashboard hari ini"`} class="${x.d > 0 ? "hl" : ""}"><td class="tk">${x.t}${q.years != null && q.years < 3 ? ` <span class="mut small" title="riwayat pendek, CAGR mudah membesar">${num(q.years, 1)} th</span>` : ""}</td><td class="r ${cls(x.o.qm_now)}">${x.o.qm_now == null ? "–" : (x.o.qm_now > 0 ? "+" : "") + x.o.qm_now}</td>
-        <td class="r b ${cls(q.cagr)}">${r1(q.cagr)}</td><td class="r down">${pct(q.mdd, 0)}</td><td class="r mut">${num(q.trades)}</td>
-        <td class="r b ${cls(m.cagr)}">${r1(m.cagr)}</td><td class="r down">${m.mdd == null ? "–" : pct(m.mdd, 0)}</td><td class="r mut">${num(m.trades)}</td>
-        <td class="r b ${cls(x.d)}">${x.d == null ? "–" : (x.d > 0 ? "+" : "") + num(x.d * 100, 1) + " poin"}${m.trades === 0 ? ` <span class="mut small" title="momentum tidak pernah masuk; QM dibandingkan dengan kas">vs kas</span>` : ""}</td><td class="r ${cls(q.bh_cagr)}">${r1(q.bh_cagr)}</td>
-        ${d ? `<td class="r ${cls(d.cagr)}">${r1(d.cagr)}</td><td class="r down">${pct(d.mdd, 0)}</td>` : `<td class="r mut" colspan="2" title="${esc(x.o.why || "")}">–</td>`}</tr>`; }).join("")}
-    </tbody></table></div>
-    <div class="note">Semua per saham, modal Rp${num(M.eq0 / 1e6, 0)} jt all-in, periode sama (sejak skor QM tersedia, ±2017/2018 – sekarang). <b>QM</b>: beli saat skor QM &gt; 0, jual saat &lt; 0 (tanpa batas minimum). <b>Momentum</b>: model sinyal sekarang dengan mesin backtest yang sama (sinyal BUY/EXIT, gerbang IHSG &gt; MA200, trailing stop 3×ATR, tidak membuka posisi saat rezim RISK-OFF) tapi hanya untuk saham itu. <b>DCF</b>: beli di bawah harga wajar, jual di harga wajar (±2022–2026). Satu saham per backtest → hasil sangat dipengaruhi nasib saham itu; momentum sering diam di kas di saham yang jarang memberi sinyal BUY.</div>
-  </div></div>`;
-}
-/* ================= F7 HELP ================= */
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-ntop]"); if (t && S.view === "news") { S.ntopic = t.dataset.ntop; renderView(true); } });
 function vHelp(root) {
-  const d = S.d, w = d.config.weights, r = d.rules;
+  const d = S.d, r = d.rules;
   root.innerHTML = `<div class="grid g2 help">
-  <div class="panel"><h3>Metodologi Model</h3><div class="pb">
-    <h4>1 · Skor komposit (0–100)</h4>
-    <table><tbody>${[["Flow", w.flow, (d.config.signal.flow_score || "akumulasi") === "akumulasi" ? "Akumulasi inflow, peringkat di antara saham likuid: intensitas net flow 20H & 60H (dinormalisasi likuiditas), CMF 20H & 60H, momentum OBV 60H, nilai transaksi hari naik ÷ hari turun (50H), porsi hari dengan net inflow (60H)" + (d.meta.foreign_available ? ", net beli asing 5H" : "") : "Peringkat cross-sectional: intensitas net flow 20H & 5H (dinormalisasi likuiditas), CMF-20, momentum OBV, MFI-14" + (d.meta.foreign_available ? ", net beli asing 5H" : "")],
-      ["Momentum", w.momentum, "Momentum 12-1 bulan (Jegadeesh-Titman / Asness-Moskowitz-Pedersen), 6-1 bulan, return 3 bulan, kedekatan ke 52-week high (George-Hwang)"],
-      ["Trend", w.trend, "Absolut: posisi harga vs MA20/50/200, golden cross MA50>MA200, kemiringan MA50"],
-      ["Sentimen", w.sentiment, "Berita 14 hari (Google News, CNBC Indonesia), leksikon keuangan ID/EN; opsional dinilai Claude"],
-      ["Timing", w.timing, "Hindari mengejar: jarak dari MA20 dalam satuan ATR & RSI-14 (penalti overbought)"]]
-      .filter(([, v]) => v > 0).map(([k, v, t]) => `<tr><td class="amb b">${k}</td><td class="r">${Math.round(v * 100)}%</td><td style="white-space:normal">${t}</td></tr>`).join("")}</tbody></table>
-    <h4>2 · Aturan IN & EXIT (long-only)</h4>
-    <ul><li><b>STRONG BUY</b>: komposit ≥ ${d.config.signal.strong_buy}, close &gt; MA50 &amp; MA20 &gt; MA50, CMF &gt; 0 <i>dan</i> flow 5H &gt; 0, RSI &lt; ${d.config.signal.rsi_overbought - 3}, rezim bukan RISK-OFF.</li>
-      <li><b>BUY</b>: komposit ≥ ${d.config.signal.buy}, uptrend yang sama, CMF &gt; 0 <i>atau</i> flow 5H &gt; 0, RSI &lt; ${d.config.signal.rsi_overbought}.</li>
-      ${d.config.signal.min_mom_score || d.config.signal.min_flow_score ? `<li><b>Syarat inti (momentum + akumulasi)</b>: BUY/STRONG BUY hanya untuk saham dengan skor momentum ≥ ${d.config.signal.min_mom_score || 0} (papan atas momentum) <i>dan</i> skor flow ≥ ${d.config.signal.min_flow_score || 0} (inflow akumulasi lebih kuat dari kebanyakan saham). Di uji 10 tahun, syarat momentum inilah penyumbang perbaikan terbesar; syarat inflow menekan drawdown (lihat engine/flowmom.py).</li>` : ""}
-      ${d.config.signal.market_filter ? `<li><b>Gerbang beli</b>: sinyal beli hanya muncul saat IHSG di atas ${String(d.config.signal.market_filter).toUpperCase()}. Di bawah itu, saham yang lolos kriteria diberi catatan “DITAHAN” (daftar pantau).</li>` : ""}
-      ${d.config.signal.max_atr_pct ? `<li><b>Batas keliaran</b>: saham dengan ATR &gt; ${num(d.config.signal.max_atr_pct * 100)}%/hari tidak dibeli — jarak stop terlalu lebar dan sering gap.</li>` : ""}
-      <li><b>EXIT</b>: close &lt; chandelier stop (high 22H − ${d.config.signal.trail_atr_mult}×ATR), atau close &lt; MA50 dengan CMF &lt; 0, atau komposit &lt; ${d.config.signal.exit}.</li>
-      <li><b>REDUCE</b>: komposit &lt; ${d.config.signal.reduce}, RSI &gt; 80, atau status DISTRIBUSI — ambil sebagian profit / perketat stop.</li>
-      <li><b>Level</b>: Stop = harga − ${d.config.signal.atr_stop_mult}×ATR (dicek di close), TP1 = ${d.config.signal.tp1_r}R, TP2 = ${d.config.signal.tp2_r}R, semua dibulatkan ke fraksi BEI.</li></ul>
-    <h4>3 · Rezim pasar</h4>
-    <p>6 faktor: IHSG vs MA200, MA50 vs MA200, breadth (&gt;50% / &lt;30% saham di atas MA50), volatilitas IHSG (persentil &gt;80 = negatif), pelemahan rupiah 20H &gt; 1,5%. Skor ≥ 2 RISK-ON (eksposur ${Math.round(d.config.regime_exposure["RISK-ON"] * 100)}%), 0–1 NEUTRAL (${Math.round(d.config.regime_exposure.NEUTRAL * 100)}%), &lt; 0 RISK-OFF (${Math.round(d.config.regime_exposure["RISK-OFF"] * 100)}%).</p>
-    <h4>4 · Position sizing</h4>
-    <p>Fixed-fractional risk: lot = (modal × risiko%) ÷ (entry − stop) ÷ 100, dibatasi bobot maks per saham, per sektor, dan eksposur rezim. Half-Kelly dari backtest hanya sebagai batas atas referensi.</p>
-    ${d.config.risk ? `<p><b>Pengaman drawdown</b> (dipakai backtest & tab PORT): risiko ${num(d.config.risk.risk_per_trade * 100, 2)}% modal per posisi, maks ${num(d.config.risk.max_weight * 100)}% per saham${d.config.risk.dd_brake ? `, dan <b>rem drawdown</b>: bila portofolio turun &gt; ${num(d.config.risk.dd_brake * 100)}% dari puncak, jumlah slot dipangkas separuh sampai pulih` : ""}. Dipilih dari uji 36 varian di data 10 tahun (lihat engine/diagnose.py).</p>` : ""}
+  <div class="panel"><h3>Isi Terminal</h3><div class="pb">
+    <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen.</p>
+    <h4>F2 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
+    <h4>F3 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
+    <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
+    <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
+    <h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split.</p>
   </div></div>
   <div class="stack">
     <div class="panel"><h3>Aturan BEI yang Dipakai</h3><div class="pb">
@@ -1277,92 +693,10 @@ function vHelp(root) {
     <div class="panel"><h3>Sumber Data & Update</h3><div class="pb"><dl class="kv">${Object.entries(d.meta.sources).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}
       ${d.meta.universe ? `<dt>Universe</dt><dd>${d.meta.universe.total} saham BEI · ${d.meta.universe.liquid} likuid (dinilai model)</dd><dt>Refresh harga</dt><dd>${esc(d.meta.universe.refresh || "")}</dd>` : ""}<dt>Dibuat</dt><dd>${esc(d.meta.generated_at)}</dd><dt>Versi</dt><dd>${esc(d.meta.version)}</dd><dt>Chart</dt><dd><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></dd></dl>
       <p class="note">Update otomatis via GitHub Actions tiap ±30 menit saat jam bursa + final setelah penutupan. Halaman mengecek data baru tiap 5 menit.</p></div></div>
-    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1–F10 / 1–9, 0</dt><dd>pindah fungsi</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka saham (chart & rencana trade)</dd>
-      <dt>BBCA DES</dt><dd>profil perusahaan</dd><dt>BBCA FA</dt><dd>fundamental & valuasi vs sektor</dd><dt>BBCA FS</dt><dd>ringkasan laporan keuangan (tahunan & kuartalan)</dd><dt>BBCA EE</dt><dd>proyeksi pendapatan, laba, EPS 3 tahun</dd><dt>BBCA INF</dt><dd>inflow lanjutan: modal pemegang, siang vs semalam, serapan, rotasi float</dd><dt>BBCA DVD</dt><dd>riwayat dividen, ex-date berikutnya</dd><dt>BBCA DCF</dt><dd>perkiraan harga wajar (DCF, EV/EBITDA, PER, PBV)</dd><dt>BBCA CN</dt><dd>berita saham</dd><dt>BBCA GP</dt><dd>chart harga</dd>
-      <dt>MAP</dt><dd>heatmap pasar</dd><dt>EQS</dt><dd>screener bebas (F10)</dd><dt>LP</dt><dd>layar multi-panel</dd><dt>WEI</dt><dd>pasar global: indeks, komoditas, kurs</dd>
-      <dt>TRK</dt><dd>track record live: sinyal harian & portofolio kertas</dd><dt>EVTS</dt><dd>kalender: ex-dividen, rilis laporan, stock split</dd><dt>COMP BBCA BBRI TLKM</dt><dd>bandingkan saham: return, beta, korelasi</dd><dt>Kolom Sent (SIGNAL)</dt><dd>skor sentimen per saham 0–100 (panas/dingin, gambaran); ⚡ = sering melonjak ekstrem. Detail: BBCA QM → Sentimen saham; uji model di F5</dd><dt>Kolom QM (SIGNAL)</dt><dd>positif − negatif dari 13 model kuant; tombol "Urut QM" mengurutkan bagus → jelek</dd><dt>BBCA QM</dt><dd>Quantitative modeling: Monte Carlo GJR-GARCH, volatilitas, model faktor BEI & beta, rezim HMM, variance ratio/Hurst, VaR EVT & lompatan, likuiditas & biaya eksekusi</dd><dt>Peluang historis</dt><dd>tab GP saham & bawah SIGNAL: berapa persen kejadian sinyal serupa berakhir naik / kena target sebelum stop</dd><dt>JRNL · BBCA JRNL</dt><dd>jurnal trading / catat beli BBCA (↶ Undo atau Ctrl+Z membatalkan langkah terakhir)</dd><dt>W</dt><dd>watchlist & alert</dd><dt>W ADD BBCA / W DEL BBCA</dt><dd>tambah / hapus watchlist</dd>
-      <dt>PORT 50000000</dt><dd>set modal</dd><dt>FLOW · SIGNAL · NEWS · BTEST</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup detail</dd></dl>
-      <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Watchlist & alert disimpan di browser ini saja; alert dicek saat halaman terbuka dan data baru masuk.</p></div></div>
+    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 · F2 · F3 · F5</dt><dd>Pasar · Portofolio · Narasi · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
+      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>PORT · SENT · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
+      <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio & jurnal disimpan di browser ini saja.</p></div></div>
     <div class="callout red">Bukan rekomendasi investasi. Model kuantitatif bisa salah, terutama saat rezim berubah, saham digoreng, atau ada aksi korporasi. Selalu cek ulang sebelum order dan pakai manajemen risiko.</div>
-  </div></div>`;
-}
-
-/* ================= WATCHLIST & ALERT (disimpan di browser ini) ================= */
-const watch = () => store.get("watch", []);
-const isWatched = (t) => watch().includes(t);
-function setWatch(t, on) { const w = watch().filter((x) => x !== t); if (on) w.push(t); store.set("watch", w); }
-const alerts = () => store.get("alerts", []);
-const ATYPE = { px_ge: "Harga ≥", px_le: "Harga ≤", sc_ge: "Skor komposit ≥", sc_le: "Skor komposit ≤", sig: "Sinyal berubah", ok: "Lolos semua syarat beli" };
-const unseen = () => { const seen = store.get("aseen", 0); return store.get("alog", []).filter((x) => x.ts > seen).length; };
-function evalAlerts() {
-  const rules = alerts(); if (!rules.length || !S.d) return;
-  const fired = [];
-  rules.forEach((r) => {
-    const s = stock(r.t); if (!s) return;
-    let msg = null;
-    if (r.type === "sig") { if (r.last && r.last !== s.signal) msg = `${r.t}: sinyal ${r.last} → ${s.signal}`; r.last = s.signal; }
-    else {
-      const c = r.type === "px_ge" ? s.last >= r.v : r.type === "px_le" ? s.last <= r.v : r.type === "sc_ge" ? s.scores.composite >= r.v
-        : r.type === "sc_le" ? s.scores.composite <= r.v : (s.checks || []).length > 0 && failed(s).length === 0;
-      if (c && r.state !== true) msg = `${r.t}: ${ATYPE[r.type]}${r.type === "ok" ? "" : " " + num(r.v)} — sekarang ${r.type.startsWith("px") ? num(s.last) : r.type === "ok" ? s.signal : "skor " + num(s.scores.composite)}`;
-      r.state = c;
-    }
-    if (msg) fired.push(msg);
-  });
-  store.set("alerts", rules);
-  if (!fired.length) return;
-  const ts = Date.now();
-  store.set("alog", fired.map((m) => ({ ts, m, at: S.d.meta.generated_at })).concat(store.get("alog", [])).slice(0, 60));
-  toast("ALERT · " + fired[0] + (fired.length > 1 ? ` (+${fired.length - 1} lagi)` : ""));
-  if ("Notification" in window && Notification.permission === "granted") { try { new Notification("IDX Quant Terminal", { body: fired.join("\n") }); } catch { /* tidak didukung */ } }
-}
-function addAlert() {
-  const t = ($("#a-t").value || "").trim().toUpperCase(), type = $("#a-type").value, v = parseFloat(String($("#a-v").value).replace(/\./g, "").replace(",", "."));
-  const s = stock(t);
-  if (!s) { toast("Ticker tidak ditemukan: " + t); return; }
-  const needV = type !== "sig" && type !== "ok";
-  if (needV && !(v > 0)) { toast("Isi angka batasnya dulu"); return; }
-  store.set("alerts", alerts().concat({ id: Date.now(), t, type, v: needV ? v : null, state: null, last: s.signal }));
-  if (!isWatched(t)) setWatch(t, true);
-  evalAlerts(); renderView(true);
-}
-function vWatch(root) {
-  store.set("aseen", Date.now());
-  $$("#nav .badge").forEach((b) => b.remove());
-  const [sk, sd] = S.sort.watch;
-  const key = (s) => ({ ticker: s.ticker, rank: SIGRANK[s.signal], chg: s.chg_pct, comp: s.scores.composite, flow: s.scores.flow, mom: s.scores.momentum, nf5: s.flow.nf5, pass: (s.checks || []).filter((c) => c.ok).length }[sk]);
-  const rows = watch().map(stock).filter(Boolean).sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * sd; });
-  const th = (k, lab, r) => `<th class="${r ? "r" : ""}" data-sort="watch:${k}" style="cursor:pointer">${lab}${sk === k ? (sd > 0 ? " ▴" : " ▾") : ""}</th>`;
-  const rules = alerts(), log = store.get("alog", []);
-  const perm = "Notification" in window ? Notification.permission : "unsupported";
-  root.innerHTML = `<div class="grid g21">
-  <div class="panel"><h3>Watchlist <span class="fn">${rows.length} saham · tersimpan di browser ini · perintah: W ADD BBCA</span></h3><div class="pb">
-    <div class="filters"><input id="w-add" list="tickers" placeholder="Kode saham" autocomplete="off" spellcheck="false" style="text-transform:uppercase"><button id="w-addbtn">+ Tambah</button></div>
-    <div class="tw"><table><thead><tr><th></th>${th("ticker", "Ticker")}<th>Nama</th>${th("rank", "Sinyal")}${th("pass", "Syarat", 1)}<th class="r">Harga</th>${th("chg", "%", 1)}${th("comp", "Komposit")}${th("flow", "Flow", 1)}${th("mom", "Mom", 1)}${th("nf5", "Flow 5H", 1)}<th>Status flow</th><th class="r">Stop</th><th class="r">Alert</th></tr></thead>
-    <tbody>${rows.map((s) => `<tr data-t="${s.ticker}"><td><button class="star on" data-star="${s.ticker}" title="Hapus dari watchlist">★</button></td><td class="tk">${s.ticker}</td><td class="mut">${esc(s.name.slice(0, 20))}</td><td>${sig(s.signal)}</td>${passCell(s)}
-      <td class="r b">${num(s.last)}</td><td class="r ${cls(s.chg_pct)}">${pct(s.chg_pct)}</td><td style="width:110px">${scoreBar(s.scores.composite)}</td>
-      <td class="r" style="color:${scoreColor(s.scores.flow)}">${num(s.scores.flow)}</td><td class="r" style="color:${scoreColor(s.scores.momentum)}">${num(s.scores.momentum)}</td>
-      <td class="r ${cls(s.flow.nf5)}">${rp(s.flow.nf5)}</td><td class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : "mut"}">${s.flow.status}</td>
-      <td class="r down">${num(s.levels.sl)}</td><td class="r">${rules.filter((r) => r.t === s.ticker).length || ""}</td></tr>`).join("")
-      || `<tr><td colspan="14" class="mut">Watchlist masih kosong. Tambah lewat kotak di atas, tombol ☆ di halaman saham, atau perintah <b>W ADD BBCA</b>.</td></tr>`}</tbody></table></div>
-  </div></div>
-  <div class="stack">
-    <div class="panel"><h3>Buat Alert</h3><div class="pb">
-      <div class="form"><label>Saham<input id="a-t" list="tickers" autocomplete="off" spellcheck="false" style="text-transform:uppercase" value="${rows[0] ? rows[0].ticker : ""}"></label>
-        <label>Kondisi<select id="a-type">${Object.entries(ATYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
-        <label>Batas (harga / skor)<input id="a-v" inputmode="decimal" placeholder="mis. 9500"></label></div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="a-addbtn">Simpan alert</button>
-        ${perm === "default" ? `<button class="btn" id="a-notif">Aktifkan notifikasi browser</button>` : ""}</div>
-      <p class="note">Alert dicek setiap data baru masuk (±30 menit saat jam bursa) <b>selama halaman ini terbuka</b>. Notifikasi browser: ${perm === "granted" ? "aktif" : perm === "denied" ? "diblokir di pengaturan browser" : perm === "unsupported" ? "tidak didukung perangkat ini" : "belum diaktifkan"}. Untuk alert saat halaman tertutup, pakai Telegram (lihat README).</p>
-    </div></div>
-    <div class="panel"><h3>Alert Aktif <span class="fn">${rules.length}</span></h3><div class="pb small">
-      ${rules.map((r) => `<div class="arow"><b class="amb" data-t="${r.t}" style="cursor:pointer">${r.t}</b><span style="flex:1">${ATYPE[r.type]}${r.v != null ? " " + num(r.v) : ""}</span>
-        <span class="${r.state ? "up" : "mut"}">${r.type === "sig" ? esc(r.last || "") : r.state ? "terpenuhi" : "menunggu"}</span><button data-adel="${r.id}" title="Hapus">✕</button></div>`).join("") || `<span class="mut">Belum ada alert.</span>`}
-    </div></div>
-    <div class="panel"><h3>Riwayat Alert <span class="fn">${log.length}</span></h3><div class="pb small">
-      ${log.slice(0, 20).map((x) => `<div class="arow"><span class="mut">${esc((x.at || "").slice(5, 16).replace("T", " "))}</span><span style="flex:1">${esc(x.m)}</span></div>`).join("") || `<span class="mut">Belum ada alert yang terpicu.</span>`}
-      ${log.length ? `<div style="margin-top:8px"><button class="btn" id="a-clear">Bersihkan riwayat</button></div>` : ""}
-    </div></div>
   </div></div>`;
 }
 
@@ -1475,10 +809,12 @@ const pr = (v, d = 1) => (v == null || isNaN(v) ? "–" : NF(d).format(v * 100) 
 const dyield = (s, f) => { const y = f && f.dps && s.last ? f.dps / s.last : null; return y != null && y >= 0 && y < 0.5 ? y : null; };
 const median = (a) => { const v = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
 const noFund = (s) => `<div class="callout">Data fundamental belum tersedia untuk <b>${s.ticker}</b>. Sumbernya Yahoo Finance, hanya untuk saham dengan nilai transaksi ≥ Rp1 M/hari, diperbarui seminggu sekali — sebagian saham memang tidak punya datanya di Yahoo.</div>`;
-const modelBox = (s) => `<div class="panel"><h3>Posisi di Model</h3><div class="pb"><dl class="kv small"><dt>Sinyal</dt><dd>${sig(s.signal)}</dd><dt>Skor komposit</dt><dd style="color:${scoreColor(s.scores.composite)}">${num(s.scores.composite)}</dd>
-  <dt>Flow / Momentum / Trend</dt><dd>${num(s.scores.flow)} / ${num(s.scores.momentum)} / ${num(s.scores.trend)}</dd>${s.checks && s.checks.length ? `<dt>Syarat beli lolos</dt><dd>${s.checks.filter((c) => c.ok).length}/${s.checks.length}</dd>` : ""}
-  <dt>Status flow</dt><dd class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : ""}">${s.flow.status}</dd></dl>
-  <div class="note">Fundamental hanya informasi; sinyal model tetap dari momentum + akumulasi inflow.</div></div></div>`;
+const modelBox = (s) => `<div class="panel"><h3>Harga & Money Flow <span class="fn" data-dtab="gp" style="cursor:pointer">GP ▸</span></h3><div class="pb"><dl class="kv small">
+  <dt>Harga</dt><dd>${num(s.last)} <span class="${cls(s.chg_pct)}">${pct(s.chg_pct)}</span></dd>
+  <dt>Return 1B / 3B / 12B</dt><dd><span class="${cls(s.ind.ret21)}">${pct(s.ind.ret21)}</span> / <span class="${cls(s.ind.ret63)}">${pct(s.ind.ret63)}</span> / <span class="${cls(s.ind.ret252)}">${pct(s.ind.ret252)}</span></dd>
+  <dt>52W high / low</dt><dd>${num(s.ind.hi52)} / ${num(s.ind.lo52)}</dd>
+  <dt>Status flow</dt><dd class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : ""}">${s.flow.status}</dd>
+  <dt>Net flow 5H / 20H</dt><dd><span class="${cls(s.flow.nf5)}">${rp(s.flow.nf5)}</span> / <span class="${cls(s.flow.nf20)}">${rp(s.flow.nf20)}</span></dd></dl></div></div>`;
 function tabDes(s, f) {
   const lo = s.ind.lo52, hi = s.ind.hi52, pos = hi > lo ? Math.max(0, Math.min(1, (s.last - lo) / (hi - lo))) : 0.5, y = dyield(s, f);
   const web = f && f.web && /^https?:\/\//.test(f.web) ? `<a href="${esc(f.web)}" target="_blank" rel="noopener">${esc(f.web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : "–";
@@ -1760,244 +1096,6 @@ function upside(s) {                     // selisih ke perkiraan harga wajar (%)
   if (!(s.ticker in upCache.m)) { const f = fnd(s); let v = null; if (f) { try { const V = valuation(s, f, valAssump(s, f)); v = V.fair ? (V.fair / s.last - 1) * 100 : null; } catch { v = null; } } upCache.m[s.ticker] = v; }
   return upCache.m[s.ticker];
 }
-const SF = {   // kunci: [label, kelompok, ambil nilai, satuan, desimal]
-  comp: ["Skor komposit", "Model", (s) => s.scores.composite, "", 0], flow: ["Skor flow (akumulasi)", "Model", (s) => s.scores.flow, "", 0],
-  mom: ["Skor momentum", "Model", (s) => s.scores.momentum, "", 0], trend: ["Skor trend", "Model", (s) => s.scores.trend, "", 0],
-  sent: ["Skor sentimen", "Model", (s) => s.scores.sentiment, "", 0], pass: ["Syarat beli lolos (jumlah)", "Model", (s) => (s.checks && s.checks.length ? s.checks.filter((c) => c.ok).length : null), "", 0],
-  px: ["Harga", "Harga", (s) => s.last, "", 0], chg: ["Perubahan hari ini", "Harga", (s) => s.chg_pct * 100, "%", 1],
-  r5: ["Return 1 minggu", "Harga", (s) => s.ind.ret5 * 100, "%", 1], r21: ["Return 1 bulan", "Harga", (s) => s.ind.ret21 * 100, "%", 1],
-  r63: ["Return 3 bulan", "Harga", (s) => s.ind.ret63 * 100, "%", 0], r252: ["Return 12 bulan", "Harga", (s) => s.ind.ret252 * 100, "%", 0],
-  hi52: ["Jarak dari high 52 mgg", "Harga", (s) => (s.ind.hi52 ? (s.last / s.ind.hi52 - 1) * 100 : null), "%", 0],
-  ma50: ["Harga vs MA50", "Harga", (s) => (s.ind.ma50 ? (s.last / s.ind.ma50 - 1) * 100 : null), "%", 1], ma200: ["Harga vs MA200", "Harga", (s) => (s.ind.ma200 ? (s.last / s.ind.ma200 - 1) * 100 : null), "%", 1],
-  rsi: ["RSI-14", "Harga", (s) => s.ind.rsi, "", 0], atr: ["ATR harian", "Harga", (s) => s.levels.atr_pct * 100, "%", 1],
-  val: ["Nilai transaksi 20H", "Flow", (s) => s.flow.avg_val20, " M", 1], volr: ["Lonjakan volume", "Flow", (s) => s.flow.volratio, "x", 1],
-  nf5: ["Net flow 5H", "Flow", (s) => s.flow.nf5, " M", 1], nf20: ["Net flow 20H", "Flow", (s) => s.flow.nf20, " M", 1], nf60: ["Net flow 60H", "Flow", (s) => s.flow.nf60, " M", 1],
-  prem: ["Harga vs modal pemegang", "Flow", (s) => (s.fx && s.fx.prem != null ? s.fx.prem * 100 : null), "%", 0],
-  tug: ["Siang − semalam 60H", "Flow", (s) => (s.fx && s.fx.tug != null ? (Math.exp(s.fx.tug) - 1) * 100 : null), "%", 1],
-  rot: ["Rotasi free float", "Flow", (s) => (s.fx ? s.fx.rot : null), "x", 2],
-  absb: ["Serapan bersih 20H", "Flow", (s) => (s.fx ? s.fx.absb : null), "", 0],
-  acc: ["Hari inflow (60H)", "Flow", (s) => (s.flow.accdays == null ? null : s.flow.accdays * 100), "%", 0], cmf: ["CMF-20", "Flow", (s) => s.flow.cmf, "", 2], mfi: ["MFI-14", "Flow", (s) => s.flow.mfi, "", 0],
-  mcap: ["Kapitalisasi", "Fundamental", (s) => { const f = fnd(s); return f && f.mcap ? f.mcap / 1e12 : null; }, " T", 1],
-  pe: ["PER", "Fundamental", (s) => pos0((fnd(s) || {}).pe), "x", 1], pbv: ["PBV", "Fundamental", (s) => pos0((fnd(s) || {}).pbv), "x", 2],
-  eve: ["EV/EBITDA", "Fundamental", (s) => { const f = fnd(s); return f ? evEbitda(f) : null; }, "x", 1],
-  roe: ["ROE", "Fundamental", (s) => { const f = fnd(s); return f && f.roe != null ? f.roe * 100 : null; }, "%", 1], npm: ["Margin laba bersih", "Fundamental", (s) => { const f = fnd(s); return f && f.npm != null ? f.npm * 100 : null; }, "%", 1],
-  dy: ["Dividend yield", "Fundamental", (s) => { const y = dyield(s, fnd(s)); return y == null ? null : y * 100; }, "%", 1], der: ["Utang / ekuitas", "Fundamental", (s) => (fnd(s) || {}).der, "x", 2],
-  revg: ["Pertumbuhan pendapatan", "Fundamental", (s) => { const f = fnd(s); return f && f.rev_g != null ? f.rev_g * 100 : null; }, "%", 0],
-  up: ["Selisih ke harga wajar", "Fundamental", upside, "%", 0],
-  ben: ["Beneish M-score (kualitas laba)", "Fundamental", (s) => (s.ben ? s.ben.m : null), "", 2],
-  qm: ["Skor QM (positif − negatif)", "Kuant", (s) => (s.qms ? s.qms.sc : null), "", 0],
-  sx: ["Skor sentimen saham (0–100)", "Kuant", (s) => (s.sx ? s.sx.sc : null), "", 0],
-  lot: ["Skor lotre (0–100)", "Kuant", (s) => (s.sx ? s.sx.lot : null), "", 0],
-  rdg: ["Ridge sentimen (0–100)", "Kuant", (s) => (s.sx ? s.sx.rdg : null), "", 0],
-  ext: ["Lonjakan ekstrem 20 hari", "Kuant", (s) => (s.sx ? s.sx.ext : null), "", 0],
-};
-const sfFmt = (k, v) => (v == null || !isFinite(v) ? "–" : (SF[k][3] === "%" && v > 0 && !["acc", "roe", "npm", "dy", "atr"].includes(k) ? "+" : "") + num(v, SF[k][4]) + SF[k][3]);
-const SFS = { chg: "%", comp: "Komposit", flow: "Flow", mom: "Mom", trend: "Trend", sent: "Sent", pass: "Syarat", r5: "1M", r21: "1B", r63: "3B", r252: "12B", hi52: "vs High", ma50: "vs MA50", ma200: "vs MA200",
-  rsi: "RSI", atr: "ATR", val: "Nilai 20H", volr: "Volume", nf5: "Flow 5H", nf20: "Flow 20H", nf60: "Flow 60H", acc: "Hari inflow", prem: "vs Modal", tug: "Siang−Mlm", rot: "Rotasi", absb: "Serapan", cmf: "CMF", mfi: "MFI", mcap: "Kap.", pe: "PER", pbv: "PBV", eve: "EV/EBITDA",
-  roe: "ROE", npm: "Margin", dy: "Yield", der: "DER", revg: "Tumbuh", up: "vs Wajar", ben: "M-score", qm: "QM", sx: "Sent", ext: "Lonjak", lot: "Lotre", rdg: "Ridge" };   // judul kolom pendek
-const SIGNED = ["prem", "tug", "absb", "chg", "r5", "r21", "r63", "r252", "hi52", "ma50", "ma200", "nf5", "nf20", "nf60", "cmf", "revg", "up"];
-const SCR_PRE = [
-  ["Kandidat model", "Momentum papan atas + inflow akumulasi kuat (syarat inti model)", [["mom", ">=", 70], ["flow", ">=", 60]]],
-  ["Akumulasi sebelum harga naik", "Inflow kuat dan bertahan, tapi harga sebulan terakhir belum lari", [["flow", ">=", 70], ["acc", ">=", 55], ["r21", "<=", 5]]],
-  ["Murah & berkualitas", "PER rendah, ROE tinggi, utang wajar", [["pe", "<=", 12], ["roe", ">=", 15], ["der", "<=", 1]]],
-  ["Kandidat + laporan bersih", "Syarat inti model, dan Beneish M-score di zona aman (≤ −2,22)", [["mom", ">=", 70], ["flow", ">=", 60], ["ben", "<=", -2.22]]],
-  ["Kandidat + QM positif", "Syarat inti model, dan ringkasan model kuant positif (skor QM ≥ 3)", [["mom", ">=", 70], ["flow", ">=", 60], ["qm", ">=", 3]]],
-  ["Waspada gorengan", "Lonjakan ekstrem ≥ 3 hari bersih dalam 20 hari — historis tertinggal 60 hari", [["ext", ">=", 3]]],
-  ["Red flag laporan", "Beneish M-score di atas −1,78: pola angka mirip perusahaan yang pernah memanipulasi laporan", [["ben", ">=", -1.78]]],
-  ["Dividen tinggi", "Yield besar dari perusahaan yang masih untung", [["dy", ">=", 5], ["roe", ">=", 10]]],
-  ["Dekat high 52 minggu + volume", "Maksimal 5% di bawah high setahun dengan volume membesar", [["hi52", ">=", -5], ["volr", ">=", 1.5]]],
-  ["Di bawah harga wajar + momentum", "Lebih murah dari perkiraan wajar dan momentumnya sudah di atas rata-rata", [["up", ">=", 20], ["mom", ">=", 60]]],
-  ["Oversold di uptrend", "RSI rendah padahal harga masih di atas MA200", [["rsi", "<=", 35], ["ma200", ">=", 0]]],
-];
-const scrCfg = () => Object.assign({ rules: SCR_PRE[0][2].map(([f, op, v]) => ({ f, op, v })), sec: "ALL", sig: "ALL", st: "ALL", name: SCR_PRE[0][0] }, store.get("scr", {}));
-const scrSet = (c) => store.set("scr", c);
-function scrRows() {
-  const c = scrCfg(), rules = c.rules.filter((r) => SF[r.f] && r.v !== "" && r.v != null && isFinite(r.v));
-  return pool().filter((s) => (c.sec === "ALL" || s.sector === c.sec) && (c.st === "ALL" || s.flow.status === c.st)
-    && (c.sig === "ALL" || (c.sig === "BUYS" ? s.signal === "BUY" || s.signal === "STRONG BUY" : c.sig === "HELD" ? isHeld(s) : s.signal === c.sig))
-    && rules.every((r) => { const v = SF[r.f][2](s); return v != null && isFinite(v) && (r.op === ">=" ? v >= r.v : v <= r.v); }));
-}
-function vScr(root) {
-  const d = S.d, c = scrCfg();
-  if (!S.fund) loadFund().then(() => { if (S.view === "scr" && S.fund) renderView(true); });
-  const needFund = c.rules.some((r) => SF[r.f] && SF[r.f][1] === "Fundamental");
-  const rows = scrRows();
-  const cols = [...new Set(["chg", "comp"].concat(c.rules.map((r) => r.f).filter((f) => SF[f])))].filter((k) => k !== "px");
-  if (!S.sort.scr) S.sort.scr = ["comp", -1];
-  const [sk, sd] = S.sort.scr, key = (s) => (sk === "ticker" ? s.ticker : sk === "sector" ? s.sector : sk === "px" ? s.last : SF[sk] ? SF[sk][2](s) : s.scores.composite);
-  rows.sort((a, b) => { const x = key(a), y = key(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * sd; });
-  const th = (k, lab, r) => `<th class="${r ? "r" : ""}" data-sort="scr:${k}" style="cursor:pointer" title="${SF[k] ? SF[k][0] : lab}">${lab}${sk === k ? (sd > 0 ? " ▴" : " ▾") : ""}</th>`;
-  const groups = [...new Set(Object.values(SF).map((x) => x[1]))];
-  const fsel = (i, cur) => `<select data-sr="${i}:f">${groups.map((g) => `<optgroup label="${g}">${Object.entries(SF).filter(([, x]) => x[1] === g).map(([k, x]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${x[0]}${x[3].trim() ? " (" + x[3].trim() + ")" : ""}</option>`).join("")}</optgroup>`).join("")}</select>`;
-  const custom = store.get("scrp", []);
-  root.innerHTML = `<div class="grid g12">
-  <div class="stack">
-    <div class="panel"><h3>Aturan Screener <span class="fn">semua aturan harus terpenuhi</span></h3><div class="pb">
-      ${c.rules.map((r, i) => `<div class="srow">${fsel(i, r.f)}<select data-sr="${i}:op"><option value=">=" ${r.op === ">=" ? "selected" : ""}>≥</option><option value="<=" ${r.op === "<=" ? "selected" : ""}>≤</option></select>
-        <input data-sr="${i}:v" type="number" step="any" value="${r.v ?? ""}"><button data-srdel="${i}" title="Hapus aturan">✕</button></div>`).join("") || `<span class="mut small">Belum ada aturan — semua saham tampil.</span>`}
-      <div style="display:flex;gap:8px;margin:8px 0 12px;flex-wrap:wrap"><button class="btn" id="sr-add">+ Aturan</button><button class="btn" id="sr-reset">Kosongkan</button></div>
-      <div class="form"><label>Sektor<select data-sr="x:sec"><option value="ALL">Semua sektor</option>${d.market.sectors.map((x) => `<option ${c.sec === x.sector ? "selected" : ""}>${esc(x.sector)}</option>`).join("")}</select></label>
-        <label>Sinyal<select data-sr="x:sig">${[["ALL", "Semua sinyal"], ["BUYS", "BUY + STRONG BUY"], ["HELD", "Ditahan filter pasar"], ["HOLD", "HOLD"], ["REDUCE", "REDUCE"], ["EXIT", "EXIT"]].map(([k, l]) => `<option value="${k}" ${c.sig === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label>Status flow<select data-sr="x:st">${[["ALL", "Semua"], ["AKUMULASI", "Akumulasi"], ["NETRAL", "Netral"], ["DISTRIBUSI", "Distribusi"]].map(([k, l]) => `<option value="${k}" ${c.st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-      ${needFund && !S.fund ? `<div class="note">Memuat data fundamental…</div>` : ""}
-    </div></div>
-    <div class="panel"><h3>Preset</h3><div class="pb small">
-      ${SCR_PRE.map(([n, desc], i) => `<div class="prow" data-srp="b${i}"><b class="${c.name === n ? "amb" : ""}">${n}</b><span class="mut">${desc}</span></div>`).join("")}
-      ${custom.map((p, i) => `<div class="prow" data-srp="c${i}"><b class="${c.name === p.name ? "amb" : ""}">${esc(p.name)}</b><span class="mut">preset kamu · ${p.cfg.rules.length} aturan</span><button data-srpdel="${i}" title="Hapus preset">✕</button></div>`).join("")}
-      <div class="filters" style="margin-top:10px"><input id="sr-name" placeholder="Nama preset baru" maxlength="40" autocomplete="off"><button id="sr-save">Simpan aturan sekarang</button></div>
-      <div class="note">Preset buatanmu disimpan di browser ini.</div>
-    </div></div>
-  </div>
-  <div class="panel"><h3>Hasil <span class="fn">${rows.length} saham lolos dari ${pool().length} · data fundamental: Yahoo, mingguan</span></h3><div class="pb">
-    <div class="filters">${scopeBar()}<button id="sr-csv" style="margin-left:auto">Unduh CSV</button></div>
-    <div class="tw"><table><thead><tr>${th("ticker", "Ticker")}<th>Nama</th>${th("sector", "Sektor")}<th>Sinyal</th>${th("px", "Harga", 1)}${cols.map((k) => th(k, SFS[k] || SF[k][0], 1)).join("")}</tr></thead>
-    <tbody>${rows.slice(0, S.cap).map((s) => `<tr data-t="${s.ticker}"><td class="tk">${s.ticker}</td><td class="mut">${esc(s.name.slice(0, 18))}</td><td class="mut">${esc(s.sector)}</td><td>${sig(s.signal)}</td><td class="r b">${num(s.last)}</td>
-      ${cols.map((k) => { const v = SF[k][2](s); return `<td class="r ${SIGNED.includes(k) ? cls(v) : ""}" ${["comp", "flow", "mom", "trend", "sent"].includes(k) ? `style="color:${scoreColor(v)}"` : ""}>${sfFmt(k, v)}</td>`; }).join("")}</tr>`).join("")
-      || `<tr><td colspan="${5 + cols.length}" class="mut">Tidak ada saham yang lolos semua aturan. Longgarkan salah satu aturan, atau pilih "Semua saham".</td></tr>`}</tbody></table></div>${moreBar(rows.length)}
-    <div class="note">Persen diisi sebagai angka (15 = 15%). Nilai transaksi & net flow dalam miliar rupiah, kapitalisasi dalam triliun. Saham tanpa data untuk suatu aturan dianggap tidak lolos. Screener ini alat pencari; sinyal beli tetap di tab SIGNAL.</div>
-  </div></div></div>`;
-}
-function scrCsv() {
-  const c = scrCfg(), rows = scrRows(), keys = Object.keys(SF);
-  const q = (x) => `"${String(x == null ? "" : x).replace(/"/g, '""')}"`;
-  const lines = [["Ticker", "Nama", "Sektor", "Sinyal"].concat(keys.map((k) => SF[k][0] + (SF[k][3].trim() ? " (" + SF[k][3].trim() + ")" : ""))).map(q).join(",")]
-    .concat(rows.map((s) => [s.ticker, s.name, s.sector, s.signal].map(q).concat(keys.map((k) => { const v = SF[k][2](s); return v == null || !isFinite(v) ? "" : Math.round(v * 1000) / 1000; })).join(",")));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
-  a.download = `screener-${(c.name || "kustom").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${S.d.meta.generated_at.slice(0, 10)}.csv`;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-/* ================= LP (layar multi-panel / launchpad) ================= */
-const PADT = { chart: "Chart harga", plan: "Rencana trade & syarat", val: "Fundamental & harga wajar", news: "Berita saham", sig: "Daftar sinyal", flowtop: "Top inflow / outflow", movers: "Top movers hari ini", watch: "Watchlist", scr: "Hasil screener", mkt: "Ringkasan pasar" };
-const PADL = { "2": ["2 kolom", 2], "2x2": ["2 × 2", 4], "1+2": ["1 besar + 2", 3], "3": ["3 kolom", 3] };
-const padCfg = () => { const c = Object.assign({ layout: "2x2", panels: ["chart", "sig", "plan", "news"], t: null, sub: {} }, store.get("pad", {})); if (!stock(c.t)) c.t = (S.d.stocks.find((s) => s.signal !== "AVOID") || S.d.stocks[0]).ticker; return c; };
-const padRow = (s, right) => `<tr data-pt="${s.ticker}" class="${padCfg().t === s.ticker ? "hl" : ""}"><td class="tk">${s.ticker}</td><td>${sig(s.signal)}</td><td class="r">${num(s.last)}</td><td class="r ${cls(s.chg_pct)}">${pct(s.chg_pct)}</td>${right}</tr>`;
-const padSub = (i, cur, opts) => `<div class="filters" style="margin-bottom:6px">${opts.map(([k, l]) => `<button data-padsub="${i}:${k}" class="${cur === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-function padBody(type, i, c) {
-  const d = S.d, s = stock(c.t), f = fnd(s), sub = c.sub[i];
-  const liq = d.stocks.filter((x) => x.signal !== "AVOID");
-  const tbl = (rows, head, cell) => `<div class="tw"><table><thead><tr><th>Ticker</th><th>Sinyal</th><th class="r">Harga</th><th class="r">%</th><th class="r">${head}</th></tr></thead><tbody>${rows.map((x) => padRow(x, cell(x))).join("") || `<tr><td colspan="5" class="mut">Kosong.</td></tr>`}</tbody></table></div>`;
-  if (type === "chart") return `<div class="padhd"><b class="amb">${s.ticker}</b> ${esc(s.name.slice(0, 28))} <b>${num(s.last)}</b> <span class="${cls(s.chg_pct)}">${pct(s.chg_pct)}</span> ${sig(s.signal)}<button class="btn" data-t="${s.ticker}" style="margin-left:auto;padding:1px 8px">Buka ↗</button></div><div class="padchart" id="pad-c${i}"><span class="mut small">Memuat chart…</span></div>`;
-  if (type === "plan") { const L = s.levels; return `<div class="padhd"><b class="amb">${s.ticker}</b> komposit <b style="color:${scoreColor(s.scores.composite)}">${num(s.scores.composite)}</b> · flow ${num(s.scores.flow)} · mom ${num(s.scores.momentum)}</div>
-    <dl class="kv small"><dt>Zona beli</dt><dd>${num(L.entry_low)} – ${num(L.entry_high)}</dd><dt>Stop loss</dt><dd class="down">${num(L.sl)} (${pct(-Math.abs(L.sl_pct))})</dd><dt>TP1 / TP2</dt><dd class="up">${num(L.tp1)} / ${num(L.tp2)}</dd><dt>Trailing stop</dt><dd>${num(L.trail)}</dd>
-      <dt>Flow 5H / 20H / 60H</dt><dd><span class="${cls(s.flow.nf5)}">${rp(s.flow.nf5)}</span> / <span class="${cls(s.flow.nf20)}">${rp(s.flow.nf20)}</span> / <span class="${cls(s.flow.nf60)}">${rp(s.flow.nf60)}</span></dd><dt>Status flow</dt><dd class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : ""}">${s.flow.status}</dd></dl>
-    ${(s.checks || []).length ? `<div class="small" style="margin-top:6px">${s.checks.map((k) => `<div style="display:flex;gap:6px"><b class="${k.ok ? "up" : "down"}" style="width:12px">${k.ok ? "✓" : "✗"}</b><span style="flex:1" class="${k.ok ? "mut" : ""}">${esc(k.t)}</span><span class="mut">${esc(k.v || "")}</span></div>`).join("")}</div>` : `<div class="note">Saham tidak likuid: tidak dinilai model.</div>`}`; }
-  if (type === "val") { if (!S.fund) return `<span class="mut small">Memuat data fundamental…</span>`; if (!f) return `<span class="mut small">Data fundamental ${s.ticker} tidak tersedia.</span>`;
-    const V = valuation(s, f, valAssump(s, f)), up = V.fair ? V.fair / s.last - 1 : null;
-    return `<div class="padhd"><b class="amb">${s.ticker}</b> ${esc(f.industry || s.sector)}<button class="btn" data-padgo="${s.ticker}.val" style="margin-left:auto;padding:1px 8px">DCF ↗</button></div>
-    <dl class="kv small"><dt>Kapitalisasi</dt><dd>${big(f.mcap)}</dd><dt>PER / PBV</dt><dd>${xr(f.pe)} / ${xr(f.pbv, 2)}</dd><dt>ROE / margin bersih</dt><dd>${pr(f.roe)} / ${pr(f.npm)}</dd><dt>Dividend yield</dt><dd>${pr(dyield(s, f))}</dd><dt>Utang / ekuitas</dt><dd>${xr(f.der, 2)}</dd>
-      <dt>Perkiraan harga wajar</dt><dd class="amb b">${V.fair ? num(V.fair) : "–"} <span class="${cls(up)}">${up == null ? "" : pct(up, 0)}</span></dd></dl>
-    <div class="small" style="margin-top:6px">${V.out.map((m) => `<div style="display:flex;gap:6px"><span style="flex:1" class="mut">${m.lab}</span><b>${m.mid > 0 ? num(m.mid) : "negatif"}</b><span class="${cls(m.mid / s.last - 1)}" style="width:48px;text-align:right">${m.mid > 0 ? pct(m.mid / s.last - 1, 0) : ""}</span></div>`).join("") || `<span class="mut">Tidak ada metode yang bisa dihitung.</span>`}</div>`; }
-  if (type === "news") { const nw = d.news.filter((x) => x.tickers.includes(s.ticker)); return `<div class="padhd"><b class="amb">${s.ticker}</b> ${nw.length} berita · sentimen <b style="color:${scoreColor(s.scores.sentiment)}">${num(s.scores.sentiment)}</b></div>${(nw.length ? nw : d.news).slice(0, 12).map(newsItem).join("")}${nw.length ? "" : `<div class="note">Tidak ada berita ${s.ticker}; menampilkan berita pasar terbaru.</div>`}`; }
-  if (type === "sig") { const m = sub || "CAND"; const rows = liq.filter((x) => (m === "BUY" ? x.signal === "BUY" || x.signal === "STRONG BUY" : m === "HELD" ? isHeld(x) : m === "CAND" ? isCand(x) : x.signal === "EXIT")).sort((a, b) => (b.scores.composite || 0) - (a.scores.composite || 0)).slice(0, 25);
-    return padSub(i, m, [["BUY", "BUY"], ["HELD", "Ditahan"], ["CAND", "Kandidat"], ["EXIT", "EXIT"]]) + tbl(rows, "Komposit", (x) => `<td class="r" style="color:${scoreColor(x.scores.composite)}">${num(x.scores.composite)}</td>`); }
-  if (type === "flowtop") { const m = sub || "IN"; const rows = liq.slice().sort((a, b) => (m === "IN" ? b.flow.nf5 - a.flow.nf5 : a.flow.nf5 - b.flow.nf5)).slice(0, 20);
-    return padSub(i, m, [["IN", "Inflow 5H"], ["OUT", "Outflow 5H"]]) + tbl(rows, "Flow 5H", (x) => `<td class="r ${cls(x.flow.nf5)}">${rp(x.flow.nf5)}</td>`); }
-  if (type === "movers") { const m = sub || "UP"; const rows = liq.slice().sort((a, b) => (m === "UP" ? b.chg_pct - a.chg_pct : m === "DN" ? a.chg_pct - b.chg_pct : m === "VAL" ? b.flow.value - a.flow.value : b.flow.volratio - a.flow.volratio)).slice(0, 20);
-    return padSub(i, m, [["UP", "Naik"], ["DN", "Turun"], ["VAL", "Teraktif"], ["VOL", "Lonjakan volume"]]) + tbl(rows, m === "VOL" ? "Volume" : "Nilai", (x) => `<td class="r">${m === "VOL" ? num(x.flow.volratio, 1) + "x" : rp(x.flow.value, false)}</td>`); }
-  if (type === "watch") return tbl(watch().map(stock).filter(Boolean), "Komposit", (x) => `<td class="r" style="color:${scoreColor(x.scores.composite)}">${num(x.scores.composite)}</td>`) + (watch().length ? "" : `<div class="note">Watchlist kosong — tambah dengan perintah W ADD BBCA.</div>`);
-  if (type === "scr") { const rows = scrRows().sort((a, b) => (b.scores.composite || 0) - (a.scores.composite || 0)); return `<div class="padhd">Screener: <b class="amb">${esc(scrCfg().name || "kustom")}</b> · ${rows.length} saham<button class="btn" data-view="scr" style="margin-left:auto;padding:1px 8px">Atur ↗</button></div>` + tbl(rows.slice(0, 25), "Komposit", (x) => `<td class="r" style="color:${scoreColor(x.scores.composite)}">${num(x.scores.composite)}</td>`); }
-  const m = d.market, ih = m.ihsg, g = m.gate || {};
-  return `<div class="padhd">IHSG <b>${num(ih.last, 2)}</b> <span class="${cls(ih.chg_pct)}">${pct(ih.chg_pct, 2)}</span> · rezim <b class="amb">${esc(m.regime.label)}</b></div>
-    <dl class="kv small"><dt>Gerbang beli</dt><dd class="${g.open ? "up" : "down"}">${g.open ? "TERBUKA" : "TERTUTUP"}${g.held ? " · " + g.held + " saham ditahan" : ""}</dd><dt>Sinyal BUY / EXIT</dt><dd><span class="up">${(m.signal_count["BUY"] || 0) + (m.signal_count["STRONG BUY"] || 0)}</span> / <span class="down">${m.signal_count["EXIT"] || 0}</span></dd>
-      <dt>Saham naik / turun (likuid)</dt><dd><span class="up">${liq.filter((x) => x.chg_pct > 0).length}</span> / <span class="down">${liq.filter((x) => x.chg_pct < 0).length}</span></dd>
-      ${(m.macro || []).map((x) => `<dt>${esc(x.name)}</dt><dd>${num(x.last, x.last < 100 ? 2 : 0)} <span class="${cls(x.chg_pct)}">${pct(x.chg_pct)}</span></dd>`).join("")}</dl>`;
-}
-function vPad(root) {
-  const c = padCfg(), n = PADL[c.layout] ? PADL[c.layout][1] : 4, s = stock(c.t);
-  if (!S.fund && c.panels.slice(0, n).some((t) => t === "val" || t === "scr")) loadFund().then(() => { if (S.view === "pad" && S.fund) renderView(true); });
-  while (c.panels.length < n) c.panels.push(Object.keys(PADT)[c.panels.length % Object.keys(PADT).length]);
-  root.innerHTML = `<div class="filters"><span class="mut small">Tata letak</span>${Object.entries(PADL).map(([k, v]) => `<button data-padlay="${k}" class="${c.layout === k ? "on" : ""}">${v[0]}</button>`).join("")}
-      <span class="mut small" style="margin-left:10px">Saham aktif</span><input id="pad-t" list="tickers" value="${s.ticker}" autocomplete="off" spellcheck="false" style="text-transform:uppercase;width:90px">
-      <span class="mut small hide-m">klik baris di panel daftar untuk mengganti saham di semua panel</span></div>
-    <div class="pad pad-${c.layout.replace("+", "p")}">${c.panels.slice(0, n).map((t, i) => `<div class="panel"><h3><select data-padtype="${i}">${Object.entries(PADT).map(([k, l]) => `<option value="${k}" ${k === t ? "selected" : ""}>${l}</option>`).join("")}</select></h3><div class="pb padb">${padBody(t, i, c)}</div></div>`).join("")}</div>`;
-  c.panels.slice(0, n).forEach((t, i) => { if (t === "chart") padChart($("#pad-c" + i), s); });
-}
-async function padChart(el, s) {
-  if (!el) return;
-  if (!s.series) { try { s.series = await loadSeries(s.ticker); } catch (e) { el.innerHTML = `<span class="mut small">Gagal memuat chart (${esc(e.message)})</span>`; return; } }
-  if (!document.body.contains(el) || S.view !== "pad") return;
-  el.innerHTML = "";
-  const n = s.series.c.length, dates = S.d.dates.slice(-n), L = s.levels;
-  const ch = mkChart(el, S.charts, { localization: { priceFormatter: (x) => num(x, 0) } });
-  const cs = ch.addCandlestickSeries({ upColor: COL.up, downColor: COL.down, borderVisible: false, wickUpColor: COL.up, wickDownColor: COL.down, priceFormat: { type: "price", precision: 0, minMove: 1 } });
-  cs.setData(dates.map((tm, i) => ({ time: tm, open: s.series.o[i], high: s.series.h[i], low: s.series.l[i], close: s.series.c[i] })).filter((x) => x.close != null));
-  [["ma20", COL.s1], ["ma50", COL.s2]].forEach(([k, col]) => ch.addLineSeries({ color: col, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }).setData(ser(dates, s.series[k])));
-  const vs = ch.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
-  ch.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false });
-  vs.setData(dates.map((tm, i) => ({ time: tm, value: s.series.v[i] || 0, color: (s.series.nf[i] || 0) >= 0 ? "rgba(46,189,107,.45)" : "rgba(240,71,79,.45)" })));
-  if (L.sl) cs.createPriceLine({ price: L.sl, color: COL.down, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "SL" });
-  if (L.entry_low) cs.createPriceLine({ price: L.entry_low, color: COL.s1, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "BUY" });
-  ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 110), to: n + 3 });
-}
-
-/* ================= WEI / GLCO / WCRS (pasar global) ================= */
-const gspark = (a, w = 96, h = 24) => {
-  const v = (a || []).filter((x) => x != null); if (v.length < 2) return "";
-  const mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1;
-  const pts = v.map((x, i) => `${((i / (v.length - 1)) * (w - 3) + 1).toFixed(1)},${(h - 2 - ((x - mn) / r) * (h - 4)).toFixed(1)}`).join(" ");
-  const up = v[v.length - 1] >= v[0], last = pts.split(" ").pop().split(",");
-  return `<svg width="${w}" height="${h}" class="spk"><polyline points="${pts}" fill="none" stroke="${up ? COL.up : COL.down}" stroke-width="1.3"/><circle cx="${last[0]}" cy="${last[1]}" r="2" fill="${up ? COL.up : COL.down}"/></svg>`;
-};
-/* ================= COMP / CORR (bandingkan saham) ================= */
-const CPAL = ["#ffa028", "#4aa3e8", "#d0559a", "#2ebd6b", "#a67de8", "#38c7c0"];
-const compCfg = () => { const c = Object.assign({ t: [], win: 63 }, store.get("comp", {})); c.t = c.t.filter(stock).slice(0, 6);
-  if (!c.t.length) c.t = (watch().filter(stock).length ? watch().filter(stock) : S.d.stocks.filter((s) => s.signal !== "AVOID").sort((a, b) => (b.flow.avg_val20 || 0) - (a.flow.avg_val20 || 0)).map((s) => s.ticker)).slice(0, 4);
-  return c; };
-function compStats(r, m) {     // r, m: return harian sejajar (tanpa null)
-  const n = r.length; if (n < 10) return {};
-  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, mr = mean(r), mm = mean(m);
-  let cov = 0, vr = 0, vm = 0; for (let i = 0; i < n; i++) { cov += (r[i] - mr) * (m[i] - mm); vr += (r[i] - mr) ** 2; vm += (m[i] - mm) ** 2; }
-  return { vol: Math.sqrt(vr / (n - 1)) * Math.sqrt(252), beta: vm > 0 ? cov / vm : null, corr: vr > 0 && vm > 0 ? cov / Math.sqrt(vr * vm) : null };
-}
-function vComp(root) {
-  const c = compCfg(), d = S.d, ih = d.market.ihsg.series, N = ih.length;
-  const need = c.t.map(stock).filter((s) => !s.series);
-  root.innerHTML = `<div class="filters"><span class="mut small">Saham (maks 6)</span>${c.t.map((t, i) => `<span class="chip2" style="border-color:${CPAL[i]}"><b style="color:${CPAL[i]}" data-t="${t}">${t}</b><button data-cdel="${t}" title="Hapus">✕</button></span>`).join("")}
-      ${c.t.length < 6 ? `<input id="c-add" list="tickers" placeholder="+ kode saham" autocomplete="off" spellcheck="false" style="text-transform:uppercase;width:120px">` : ""}
-      <span class="mut small" style="margin-left:10px">Periode</span>${[[21, "1B"], [63, "3B"], [126, "6B"], [9999, "Maks"]].map(([w, l]) => `<button data-cwin="${w}" class="${c.win === w ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div id="c-body">${need.length ? `<span class="mut">Memuat data ${need.map((s) => s.ticker).join(", ")}…</span>` : ""}</div>`;
-  if (need.length) { Promise.all(need.map((s) => loadSeries(s.ticker).then((x) => { s.series = x; }).catch(() => {}))).then(() => { if (S.view === "comp") renderView(true); }); return; }
-  const W = Math.min(c.win, N - 1), from = N - 1 - W;
-  const dates = d.dates.slice(-N).slice(from);
-  const al = (s) => { const a = s.series.c, pad = N - a.length; return Array.from({ length: N }, (_, i) => (i - pad >= 0 ? a[i - pad] : null)).slice(from); };
-  const sers = c.t.map((t, i) => { const s = stock(t); return { t, s, col: CPAL[i], px: al(s) }; });
-  const ihs = ih.slice(from);
-  const rets = (px) => px.map((x, i) => (i && x != null && px[i - 1] != null && px[i - 1] > 0 ? x / px[i - 1] - 1 : null));
-  const ihr = rets(ihs);
-  const rows = sers.map((o) => { const r = rets(o.px), pr2 = [], pm = []; r.forEach((x, i) => { if (x != null && ihr[i] != null) { pr2.push(x); pm.push(ihr[i]); } });
-    const st = compStats(pr2, pm), first = o.px.find((x) => x != null), last = o.px[o.px.length - 1];
-    let pk = -Infinity, dd = 0; o.px.forEach((x) => { if (x == null) return; pk = Math.max(pk, x); dd = Math.min(dd, x / pk - 1); });
-    return Object.assign(o, st, { ret: first && last ? last / first - 1 : null, dd, r }); });
-  const ihRet = ihs[ihs.length - 1] / ihs[0] - 1; let pk = -Infinity, ihdd = 0; ihs.forEach((x) => { pk = Math.max(pk, x); ihdd = Math.min(ihdd, x / pk - 1); });
-  const ihst = compStats(ihr.filter((x) => x != null), ihr.filter((x) => x != null));
-  const all = rows.map((o) => ({ lab: o.t, col: o.col, r: o.r })).concat({ lab: "IHSG", col: "#ddd", r: ihr });
-  const cor = (a, b) => { const x = [], y = []; a.forEach((v, i) => { if (v != null && b[i] != null) { x.push(v); y.push(b[i]); } }); return compStats(x, y).corr; };
-  const corrCol = (v) => (v == null ? "#1c1c1c" : v >= 0 ? `rgba(46,143,208,${0.15 + 0.75 * v})` : `rgba(240,71,79,${0.15 + 0.75 * -v})`);
-  $("#c-body").innerHTML = `<div class="grid g21"><div class="stack">
-    <div class="panel"><h3>Return Relatif <span class="fn">awal periode = 100 · ${dates[0]} s/d ${dates[dates.length - 1]}</span></h3><div class="pb"><div id="c-ch" style="height:420px"></div>
-      <div class="lg" style="margin-top:6px">${rows.map((o) => `<span><i style="background:${o.col}"></i>${o.t}</span>`).join("")}<span><i class="dash" style="color:#ddd"></i>IHSG</span></div></div></div>
-    <div class="panel"><h3>Statistik <span class="fn">return harian, periode yang dipilih</span></h3><div class="pb"><div class="tw"><table>
-      <thead><tr><th>Ticker</th><th>Sinyal</th><th class="r">Return</th><th class="r">vs IHSG</th><th class="r" title="Volatilitas tahunan">Volatilitas</th><th class="r" title="Kepekaan terhadap IHSG: 1,5 = rata-rata bergerak 1,5% saat IHSG bergerak 1%">Beta</th><th class="r">Korelasi IHSG</th><th class="r">Turun terdalam</th><th class="r">Komposit</th></tr></thead>
-      <tbody>${rows.map((o) => `<tr data-t="${o.t}"><td class="tk" style="color:${o.col}">${o.t}</td><td>${sig(o.s.signal)}</td><td class="r b ${cls(o.ret)}">${pct(o.ret, 1)}</td><td class="r ${cls(o.ret - ihRet)}">${pct(o.ret - ihRet, 1)}</td>
-        <td class="r">${o.vol == null ? "–" : pr(o.vol, 0)}</td><td class="r b">${o.beta == null ? "–" : num(o.beta, 2)}</td><td class="r">${o.corr == null ? "–" : num(o.corr, 2)}</td><td class="r down">${pct(o.dd, 1)}</td><td class="r" style="color:${scoreColor(o.s.scores.composite)}">${num(o.s.scores.composite)}</td></tr>`).join("")}
-      <tr class="hl"><td class="b">IHSG</td><td></td><td class="r b ${cls(ihRet)}">${pct(ihRet, 1)}</td><td class="r mut">–</td><td class="r">${ihst.vol == null ? "–" : pr(ihst.vol, 0)}</td><td class="r">1,00</td><td class="r">1,00</td><td class="r down">${pct(ihdd, 1)}</td><td></td></tr></tbody></table></div>
-      <div class="note">Beta dan korelasi dihitung dari return harian periode ini; periode 1 bulan hanya ±20 data, jadi angkanya kasar. Data harga per saham tersedia ±200 hari bursa terakhir.</div></div></div>
-  </div><div class="stack">
-    <div class="panel"><h3>Matriks Korelasi <span class="fn">return harian</span></h3><div class="pb">
-      <div class="tw"><table class="cmx"><thead><tr><th></th>${all.map((a) => `<th class="r" style="color:${a.col}">${a.lab}</th>`).join("")}</tr></thead><tbody>
-      ${all.map((a) => `<tr><td class="b" style="color:${a.col}">${a.lab}</td>${all.map((b) => { const v = a === b ? 1 : cor(a.r, b.r); return `<td class="r" style="background:${corrCol(v)}">${v == null ? "–" : num(v, 2)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
-      <div class="note">Biru = bergerak searah, merah = berlawanan. Korelasi tinggi antar saham (di atas ±0,7) berarti memegang keduanya hampir sama dengan memegang satu saham dua kali lipat: diversifikasinya kecil.</div></div></div>
-  </div></div>`;
-  const ch = mkChart($("#c-ch"), S.charts, { localization: { priceFormatter: (x) => num(x, 0) } });
-  const base = (px) => { const f = px.find((x) => x != null); return px.map((x) => (x == null || !f ? null : (x / f) * 100)); };
-  ch.addLineSeries({ color: "#ddd", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: true, title: "IHSG" }).setData(ser(dates, base(ihs)));
-  rows.forEach((o) => ch.addLineSeries({ color: o.col, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: o.t }).setData(ser(dates, base(o.px))));
-  ch.timeScale().fitContent();
-}
-
-/* ================= JRNL (jurnal trading, disimpan di browser) ================= */
 const jr = () => Object.assign({ open: [], closed: [] }, store.get("jrnl", {}));
 const jrSet = (j) => store.set("jrnl", j);
 const jrHist = () => store.get("jrnl_h", []);
@@ -2904,13 +2002,12 @@ async function loadSeries(t) {
 }
 const benBadge = (s) => (s.ben && s.ben.lvl !== "ok" ? `<span class="btag ${s.ben.lvl === "risk" ? "down" : "amb"}" data-dtab="fs" style="cursor:pointer" title="Beneish M-score tahun buku ${esc(s.ben.y)}: ${num(s.ben.m, 2)} — klik untuk detail di tab FS">${s.ben.lvl === "risk" ? "⚠ M-score " : "M-score "}${num(s.ben.m, 2)}</span>` : "");
 const dHead = (s) => `
-  <div class="dhead"><span class="tk">${s.ticker}</span><button class="star ${isWatched(s.ticker) ? "on" : ""}" data-star="${s.ticker}" title="Tambah / hapus dari watchlist">${isWatched(s.ticker) ? "★" : "☆"}</button><span>${esc(s.name)}</span><span class="mut">${esc(s.sector)}</span>
-    <span class="mid">${num(s.last)}</span><span class="${cls(s.chg_pct)}">${s.chg > 0 ? "+" : ""}${num(s.chg)} (${pct(s.chg_pct)})</span>${sig(s.signal)}
-    <span class="mut">komposit</span><b style="color:${scoreColor(s.scores.composite)}">${num(s.scores.composite)}</b>${benBadge(s)}
+  <div class="dhead"><span class="tk">${s.ticker}</span><span>${esc(s.name)}</span><span class="mut">${esc(s.sector)}</span>
+    <span class="mid">${num(s.last)}</span><span class="${cls(s.chg_pct)}">${s.chg > 0 ? "+" : ""}${num(s.chg)} (${pct(s.chg_pct)})</span>${benBadge(s)}
     <button class="close" data-close>✕ ESC</button></div>
   <div class="dtabs">${DTABS.map(([id, code, lab]) => `<button data-dtab="${id}" class="${S.dtab === id ? "on" : ""}" title="${lab}"><b>${code}</b> <span class="hide-m">${lab}</span></button>`).join("")}
-    <span class="mut small hide-m" style="margin-left:auto">perintah: <b>${s.ticker} FS</b> · <b>${s.ticker} EE</b> · <b>${s.ticker} DCF</b></span>
-    <button class="btn sm" data-dcomp="${s.ticker}" title="Bandingkan dengan saham lain">⇄ Bandingkan</button><button class="btn sm" data-djr="${s.ticker}" title="Catat pembelian di jurnal">+ Jurnal</button></div>`;
+    <span class="mut small hide-m" style="margin-left:auto">perintah: <b>${s.ticker} FA</b> · <b>${s.ticker} FS</b> · <b>${s.ticker} DCF</b></span>
+    <button class="btn sm" data-dport="${s.ticker}" title="Tambahkan ke simulasi portofolio (PORT)">+ Portofolio</button><button class="btn sm" data-djr="${s.ticker}" title="Catat pembelian di jurnal">+ Jurnal</button></div>`;
 async function openDetail(t, push = true, tab = "gp") {
   if (tab === "mc") tab = "qm";
   const s = stock(t); if (!s) { toast("Ticker tidak ditemukan: " + t); return; }
@@ -2935,7 +2032,6 @@ async function openDetail(t, push = true, tab = "gp") {
     const fs = ["fs", "ee", "val"].includes(tab) ? await loadFs(t) : null;
     if (S.ticker !== t || S.dtab !== tab) return;
     $("#d-body").innerHTML = tab === "des" ? tabDes(s, f) : tab === "fa" ? tabFa(s, f) : tab === "fs" ? tabFs(s, f, fs) : tab === "ee" ? tabEe(s, f, fs) : tab === "val" ? tabVal(s, f, fs) : tab === "dvd" ? tabDvd(s, f) : tabCn(s);
-    if (tab === "val") { $("#d-body").insertAdjacentHTML("beforeend", `<div id="sbt-dcf" style="margin-top:10px"></div>`); sbtLoad(s, "dcf"); }
     return;
   }
   if (!s.series) {   // data chart per saham dimuat saat dibuka
@@ -2944,56 +2040,37 @@ async function openDetail(t, push = true, tab = "gp") {
     try { s.series = await loadSeries(t); } catch (e) { if (S.ticker === t) el.innerHTML = head("Gagal memuat data chart (" + esc(e.message) + ")"); return; }
     if (S.ticker !== t || S.dtab !== "gp") return;
   }
-  const L = s.levels, n = s.series.c.length, dates = S.d.dates.slice(-n);
-  const buy = s.signal === "BUY" || s.signal === "STRONG BUY";
-  const p = Object.assign(portDefaults(), store.get("port", {}));
-  const rps = L.entry_high - L.sl;
-  const lots = rps > 0 ? Math.max(0, Math.floor(Math.min((p.equity * p.risk / 100) / rps, (p.equity * p.maxw / 100) / L.entry_high) / 100)) : 0;
+  const n = s.series.c.length, dates = S.d.dates.slice(-n), fl = s.flow;
+  const fcol = fl.status === "AKUMULASI" ? "up" : fl.status === "DISTRIBUSI" ? "down" : "";
+  const ftxt = { AKUMULASI: "Uang cenderung masuk: CMF positif dan net flow 20 hari positif dengan OBV naik.", DISTRIBUSI: "Uang cenderung keluar: CMF negatif dan net flow 20 hari negatif dengan OBV turun." }[fl.status] || "Belum ada arah aliran dana yang jelas.";
   el.innerHTML = dHead(s) + `
   <div class="grid g21">
     <div class="stack">
-      <div class="panel"><h3>Chart Harian + Level Trade <span class="fn">candle · MA20/50/200 · volume diwarnai arah flow</span></h3><div class="pb">
+      <div class="panel"><h3>Chart Harian <span class="fn">candle · MA20/50/200 · volume diwarnai arah flow</span></h3><div class="pb">
         <div class="chart lg" id="d-px"><div class="legend" id="d-lg"></div></div></div></div>
-      <div class="grid g2">
-        <div class="panel"><h3>Kumulatif Net Flow (Rp M)</h3><div class="pb"><div class="chart sm" id="d-nf"></div></div></div>
-        <div class="panel"><h3>Riwayat Skor Komposit <span class="fn">tanpa sentimen</span></h3><div class="pb"><div class="chart sm" id="d-sc"></div></div></div>
-      </div>
-      <div id="sbt-qm"></div>
+      <div class="panel"><h3>Kumulatif Net Flow <span class="fn">Rp miliar · estimasi</span></h3><div class="pb"><div class="chart sm" id="d-nf"></div>
+        <div class="note">Garis naik = transaksi lebih banyak terjadi di sisi beli (uang masuk); turun = uang keluar. Diestimasi dari harga & volume harian, bukan data broker.</div></div></div>
       <div class="panel"><h3>Berita Terkait</h3><div class="pb">${S.d.news.filter((x) => x.tickers.includes(t)).slice(0, 8).map(newsItem).join("") || `<span class="mut">Tidak ada berita 14 hari terakhir.</span>`}</div></div>
     </div>
     <div class="stack">
-      <div class="panel"><h3>Rencana Trade</h3><div class="pb">
-        ${buy ? "" : `<div class="callout" style="margin-bottom:8px">Status <b>${s.signal}</b>: level di bawah hanya acuan — ${s.signal === "EXIT" ? "keluar / jangan masuk dulu." : s.signal === "REDUCE" ? "kurangi posisi / perketat stop." : s.signal === "AVOID" ? "tidak likuid untuk model ini." : "tunggu konfirmasi sinyal BUY."}</div>`}
-        <div class="lvl">
-          <span class="sw" style="background:${COL.up}"></span><span>Target 2 (${S.d.config.signal.tp2_r}R)</span><b class="up">${num(L.tp2)}</b>
-          <span class="sw" style="background:${COL.up}"></span><span>Target 1 (${S.d.config.signal.tp1_r}R)</span><b class="up">${num(L.tp1)}</b>
-          <span class="sw" style="background:${COL.s1}"></span><span>Zona beli</span><b>${num(L.entry_low)} – ${num(L.entry_high)}</b>
-          <span class="sw" style="background:#999"></span><span>Trailing stop (chandelier)</span><b>${num(L.trail)}</b>
-          <span class="sw" style="background:${COL.down}"></span><span>Stop loss (close) ${pct(L.sl_pct)}</span><b class="down">${num(L.sl)}</b>
-        </div>
-        <dl class="kv small" style="margin-top:8px"><dt>ATR-14</dt><dd>${num(L.atr)} (${pct(L.atr_pct, 1).replace("+", "")})</dd><dt>R:R ke TP1 / TP2</dt><dd>${num(L.rr1, 1)} / ${num(L.rr2, 1)}</dd>
-          <dt>Ukuran @ modal ${rupiah(p.equity)}, risiko ${p.risk}%</dt><dd class="amb b">${num(lots)} lot ≈ ${rupiah(lots * 100 * L.entry_high)}</dd></dl>
-        ${s.notes.map((x) => `<div class="callout" style="margin-top:6px">${esc(x)}</div>`).join("")}
-      </div></div>
-      ${probBlock(s)}
-      ${s.checks && s.checks.length ? `<div class="panel"><h3>Syarat Beli <span class="fn">${s.checks.filter((c) => c.ok).length}/${s.checks.length} lolos · sama dengan aturan backtest</span></h3><div class="pb small">
-        ${s.checks.map((c) => `<div style="display:flex;gap:8px;padding:2px 0"><b class="${c.ok ? "up" : "down"}" style="width:12px">${c.ok ? "✓" : "✗"}</b><span style="flex:1" class="${c.ok ? "" : "b"}">${esc(c.t)}</span><span class="mut">${esc(c.v || "")}</span></div>`).join("")}
-      </div></div>` : ""}
-      <div class="panel"><h3>Komponen Skor</h3><div class="pb comp-bars">
-        ${[["Flow", "flow"], ["Momentum", "momentum"], ["Trend", "trend"], ["Sentimen", "sentiment"], ["Timing", "timing"]].filter(([, k]) => k !== "timing" || useTiming()).map(([l, k]) =>
-          `<span class="mut">${l}</span><div class="bar"><span style="width:${s.scores[k]}%;background:${scoreColor(s.scores[k])}"></span></div><b class="r">${num(s.scores[k])}</b>`).join("")}
-      </div></div>
-      <div class="panel"><h3>Kenapa?</h3><div class="pb">${s.reasons.map(chip).join("") || `<span class="mut">–</span>`}</div></div>
-      <div class="panel"><h3>Data Kunci</h3><div class="pb"><dl class="kv small">
-        <dt>Flow 1H / 5H / 20H</dt><dd><span class="${cls(s.flow.nf1)}">${rp(s.flow.nf1)}</span> / <span class="${cls(s.flow.nf5)}">${rp(s.flow.nf5)}</span> / <span class="${cls(s.flow.nf20)}">${rp(s.flow.nf20)}</span></dd>
-        ${s.flow.fnet5 != null ? `<dt>Asing 1H / 5H / 20H</dt><dd>${rp(s.flow.fnet1)} / ${rp(s.flow.fnet5)} / ${rp(s.flow.fnet20)}</dd>` : ""}
-        ${s.flow.nf60 != null ? `<dt>Flow 60H / hari inflow</dt><dd><span class="${cls(s.flow.nf60)}">${rp(s.flow.nf60)}</span> / ${s.flow.accdays == null ? "–" : num(s.flow.accdays * 100) + "% hari"}</dd>` : ""}
-        <dt>Status</dt><dd class="${s.flow.status === "AKUMULASI" ? "up" : s.flow.status === "DISTRIBUSI" ? "down" : ""}">${s.flow.status}</dd>
-        <dt>CMF-20 / MFI-14</dt><dd>${num(s.flow.cmf, 2)} / ${num(s.flow.mfi)}</dd><dt>Nilai transaksi / rata-rata 20H</dt><dd>${rp(s.flow.value, false)} / ${rp(s.flow.avg_val20, false)}</dd>
-        <dt>RSI-14</dt><dd>${num(s.ind.rsi)}</dd><dt>MA20 / MA50 / MA200</dt><dd>${num(s.ind.ma20)} / ${num(s.ind.ma50)} / ${num(s.ind.ma200)}</dd>
+      <div class="panel"><h3>Money Flow <span class="fn ${fcol}">${esc(fl.status)}</span></h3><div class="pb">
+        <div class="tiles" style="grid-template-columns:repeat(3,1fr)">${[["1 hari", fl.nf1], ["5 hari", fl.nf5], ["20 hari", fl.nf20]].map(([l, v]) => `<div class="tile"><div class="l">Net flow ${l}</div><div class="v ${cls(v)}">${rp(v)}</div></div>`).join("")}</div>
+        <div class="callout" style="margin:8px 0">${ftxt}</div>
+        <dl class="kv small">
+          ${fl.nf60 != null ? `<dt>Net flow 60 hari</dt><dd class="${cls(fl.nf60)}">${rp(fl.nf60)}</dd>` : ""}
+          ${fl.accdays != null ? `<dt>Hari uang masuk (60H)</dt><dd>${num(fl.accdays * 100)}% hari</dd>` : ""}
+          ${fl.fnet5 != null ? `<dt>Asing 1H / 5H / 20H</dt><dd>${rp(fl.fnet1)} / ${rp(fl.fnet5)} / ${rp(fl.fnet20)}</dd>` : ""}
+          <dt>CMF-20 <span class="mut">(&gt; 0 = tekanan beli)</span></dt><dd class="${cls(fl.cmf)}">${num(fl.cmf, 2)}</dd>
+          <dt>MFI-14 <span class="mut">(&gt; 80 jenuh beli, &lt; 20 jenuh jual)</span></dt><dd>${num(fl.mfi)}</dd>
+          <dt>Nilai transaksi hari ini / rata-rata 20H</dt><dd>${rp(fl.value, false)} / ${rp(fl.avg_val20, false)}</dd>
+          ${fl.volratio != null ? `<dt>Volume vs normal</dt><dd>${num(fl.volratio, 1)}x</dd>` : ""}</dl>
+        <div class="note">Detail modal rata-rata pemegang & serapan: tab <b data-dtab="inf" style="cursor:pointer">INF ▸</b></div></div></div>
+      <div class="panel" id="d-fsum"><h3>Ringkasan Fundamental <span class="fn" data-dtab="fa" style="cursor:pointer">FA ▸</span></h3><div class="pb"><span class="mut">Memuat…</span></div></div>
+      <div class="panel"><h3>Data Harga</h3><div class="pb"><dl class="kv small">
         <dt>Return 1M / 1B / 3B / 12B</dt><dd><span class="${cls(s.ind.ret5)}">${pct(s.ind.ret5)}</span> / <span class="${cls(s.ind.ret21)}">${pct(s.ind.ret21)}</span> / <span class="${cls(s.ind.ret63)}">${pct(s.ind.ret63)}</span> / <span class="${cls(s.ind.ret252)}">${pct(s.ind.ret252)}</span></dd>
         <dt>52W high / low</dt><dd>${num(s.ind.hi52)} / ${num(s.ind.lo52)}</dd>
-        <dt>Sentimen</dt><dd>${num(s.scores.sentiment)} (${s.sent.n || 0} berita, ${s.sent.pos || 0}+ / ${s.sent.neg || 0}−)</dd></dl></div></div>
+        <dt>MA20 / MA50 / MA200</dt><dd>${num(s.ind.ma20)} / ${num(s.ind.ma50)} / ${num(s.ind.ma200)}</dd>
+        <dt>RSI-14</dt><dd>${num(s.ind.rsi)}</dd></dl></div></div>
       <div class="panel" id="ai-panel" hidden><h3>AI Brief <span class="fn">Claude</span></h3><div class="pb">
         <button class="btn" id="ai-btn">Buat ringkasan analisis</button><div id="ai-out"></div></div></div>
     </div>
@@ -3001,38 +2078,39 @@ async function openDetail(t, push = true, tab = "gp") {
   // price chart
   const c = mkChart($("#d-px"), S.dcharts, { localization: { priceFormatter: (x) => num(x, 0) } });
   const cs = c.addCandlestickSeries({ upColor: COL.up, downColor: COL.down, borderVisible: false, wickUpColor: COL.up, wickDownColor: COL.down, priceFormat: { type: "price", precision: 0, minMove: 1 } });
-  const ohlc = dates.map((tm, i) => ({ time: tm, open: s.series.o[i], high: s.series.h[i], low: s.series.l[i], close: s.series.c[i] })).filter((x) => x.close != null);
-  cs.setData(ohlc);
+  cs.setData(dates.map((tm, i) => ({ time: tm, open: s.series.o[i], high: s.series.h[i], low: s.series.l[i], close: s.series.c[i] })).filter((x) => x.close != null));
   [["ma20", COL.s1, 0], ["ma50", COL.s2, 0], ["ma200", COL.s3, 2]].forEach(([k, col, st]) => {
     c.addLineSeries({ color: col, lineWidth: 1, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }).setData(ser(dates, s.series[k]));
   });
   const vs = c.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
   c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
   vs.setData(dates.map((tm, i) => ({ time: tm, value: s.series.v[i] || 0, color: (s.series.nf[i] || 0) >= 0 ? "rgba(46,189,107,.45)" : "rgba(240,71,79,.45)" })));
-  const pl = (price, color, title, style = 2) => price && cs.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
-  pl(L.tp2, COL.up, "TP2"); pl(L.tp1, COL.up, "TP1"); pl(L.entry_low, COL.s1, "BUY", 1); pl(L.sl, COL.down, "SL", 0); pl(L.trail, "#999", "TRAIL", 3);
   c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 3 });
   const lg = $("#d-lg");
   const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> O ${num(s.series.o[i])} H ${num(s.series.h[i])} L ${num(s.series.l[i])} C <b>${num(s.series.c[i])}</b> · Vol ${num((s.series.v[i] || 0) / 100)} lot · Flow <span class="${cls(s.series.nf[i])}">${rp(s.series.nf[i])}</span>
     <i style="background:${COL.s1}"></i>MA20<i style="background:${COL.s2}"></i>MA50<i class="dash" style="color:${COL.s3}"></i>MA200`; };
   setLg(n - 1);
   c.subscribeCrosshairMove((q) => { const i = q && q.time ? dates.indexOf(q.time) : -1; setLg(i >= 0 ? i : n - 1); });
-  // flow & score charts (sinkron dengan chart harga)
   let cum = 0; const cumv = s.series.nf.map((x) => (cum += x || 0));
   const c2 = mkChart($("#d-nf"), S.dcharts, { localization: { priceFormatter: (x) => num(x, 0) } });
   c2.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: COL.up, bottomLineColor: COL.down, topFillColor1: "rgba(46,189,107,.25)", topFillColor2: "rgba(46,189,107,0)",
     bottomFillColor1: "rgba(240,71,79,0)", bottomFillColor2: "rgba(240,71,79,.25)", lineWidth: 2, priceLineVisible: false }).setData(ser(dates, cumv));
-  const c3 = mkChart($("#d-sc"), S.dcharts);
-  const sc = c3.addLineSeries({ color: COL.s1, lineWidth: 2, priceLineVisible: false });
-  sc.setData(ser(dates, s.series.score));
-  sc.createPriceLine({ price: S.d.config.signal.buy, color: "#2a6b45", lineWidth: 1, lineStyle: 2, title: "BUY" });
-  sc.createPriceLine({ price: S.d.config.signal.exit, color: "#7a2a2e", lineWidth: 1, lineStyle: 2, title: "EXIT" });
-  const sync = (src, dsts) => src.timeScale().subscribeVisibleLogicalRangeChange((r) => r && dsts.forEach((d) => d.timeScale().setVisibleLogicalRange(r)));
-  sync(c, [c2, c3]);
+  c.timeScale().subscribeVisibleLogicalRangeChange((r) => r && c2.timeScale().setVisibleLogicalRange(r));
   c2.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 3 });
-  c3.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 3 });
-  sbtLoad(s, "qm");
+  loadFund().then((F0) => { const box = $("#d-fsum .pb"); if (!box || S.ticker !== t || S.dtab !== "gp") return; box.innerHTML = fundSummary(s, ((F0 && F0.items) || {})[t]); });
   setupAI(s);
+}
+function fundSummary(s, f) {     // ringkasan singkat untuk halaman saham (detail di FA / FS / DCF)
+  if (!f) return `<span class="mut">Data fundamental belum tersedia untuk ${s.ticker}.</span>`;
+  const up = upside(s), dy = dyield(s, f);
+  return `<dl class="kv small">
+    <dt>Kapitalisasi</dt><dd>${big(f.mcap, "IDR")}</dd>
+    <dt>PER / PBV</dt><dd>${xr(f.pe)} / ${xr(f.pbv, 2)}</dd>
+    <dt>ROE / margin laba bersih</dt><dd>${pr(f.roe)} / ${pr(f.npm)}</dd>
+    <dt>Utang / ekuitas</dt><dd>${f.der == null ? "–" : num(f.der, 2) + "x"}</dd>
+    <dt>Dividend yield</dt><dd>${pr(dy)}</dd>
+    <dt>Pertumbuhan pendapatan</dt><dd class="${cls(f.rev_g)}">${pct(f.rev_g, 0)}</dd>
+    <dt>Selisih ke harga wajar <span class="mut">(DCF)</span></dt><dd class="${cls(up)}">${up == null ? "–" : (up > 0 ? "+" : "") + num(up, 0) + "%"}</dd></dl>`;
 }
 function closeDetail(push = true) {
   const el = $("#detail");
@@ -3078,56 +2156,36 @@ function runCmd(raw) {
   const toks = v.replace(/[<>,]/g, " ").split(/\s+/).filter((x) => x && !["EQUITY", "IJ", "GO"].includes(x));
   const [a, b, c] = toks;
   if (!a) return;
-  if ((a === "COMP" || a === "CORR" || a === "BANDING") && toks.length > 1) {
-    const ts = toks.slice(1).filter(stock), bad = toks.slice(1).filter((t) => !stock(t));
-    if (bad.length) toast("Tidak ditemukan: " + bad.join(", "));
-    if (ts.length) store.set("comp", Object.assign(store.get("comp", {}), { t: [...new Set(ts)].slice(0, 6) }));
-    closeDetail(false); go("comp"); if (location.hash === "#comp") route(); return;
-  }
-  if (stock(a) && (b === "COMP" || b === "CORR")) {
-    const cc = compCfg(); if (!cc.t.includes(a)) cc.t = cc.t.concat(a).slice(-6); store.set("comp", cc); closeDetail(false); go("comp"); if (location.hash === "#comp") route(); return;
-  }
   if (stock(a) && (b === "JRNL" || b === "BUY" || b === "BELI")) { S.jpre = a; closeDetail(false); go("jrnl"); if (location.hash === "#jrnl") route(); return; }
-  if ((a === "W" || a === "WATCH") && (b === "ADD" || b === "DEL") && c) {
-    if (!stock(c)) { toast("Ticker tidak ditemukan: " + c); return; }
-    setWatch(c, b === "ADD"); toast(c + (b === "ADD" ? " masuk watchlist" : " dihapus dari watchlist")); closeDetail(false); go("watch"); if (location.hash === "#watch") route(); return;
-  }
-  const alias = { SEKTOR: "news", SECT: "news", UPD: "upd", UPDATE: "upd", CHANGELOG: "upd", RIWAYAT: "upd", VERSI: "upd", TRK: "trk", TRACK: "trk", PAPER: "trk", EVTS: "evts", KALENDER: "evts", CACS: "evts", DVD: "evts", COMP: "comp", CORR: "comp", BANDING: "comp", JRNL: "jrnl", JURNAL: "jrnl", TRADE: "jrnl", TRADES: "jrnl", EQS: "scr", SCREEN: "scr", SCREENER: "scr", SCR: "scr", LP: "pad", PANEL: "pad", PAD: "pad", LAUNCHPAD: "pad", MAP: "map", IMAP: "map", HEATMAP: "map", W: "watch", WATCH: "watch", WL: "watch", ALRT: "watch", ALERT: "watch", MKT: "mkt", PASAR: "mkt", FLOW: "flow", SIG: "signal", SIGNAL: "signal", SINYAL: "signal", PORT: "porto", PORTO: "porto", NEWS: "news", BERITA: "news", SENT: "news", SENTIMEN: "news", PELUANG: "news", PROB: "news", FEAR: "news", BT: "btest", BTEST: "btest", BACKTEST: "btest", HELP: "help", METODE: "help" };
+  const alias = { UPD: "upd", UPDATE: "upd", CHANGELOG: "upd", RIWAYAT: "upd", VERSI: "upd", TRK: "trk", TRACK: "trk", PAPER: "trk", EVTS: "evts", KALENDER: "evts", CACS: "evts", DVD: "evts",
+    JRNL: "jrnl", JURNAL: "jrnl", TRADE: "jrnl", TRADES: "jrnl", MAP: "map", IMAP: "map", HEATMAP: "map", MKT: "mkt", PASAR: "mkt", PORT: "porto", PORTO: "porto", RISK: "porto", RISIKO: "porto",
+    NEWS: "news", BERITA: "news", SENT: "news", SENTIMEN: "news", NARASI: "news", HELP: "help", METODE: "help", BANTUAN: "help",
+    MAKRO: "makro", MACRO: "makro", POLITIK: "makro", RATE: "makro", BIRATE: "makro", SUKU: "makro", ECO: "makro" };
+  const gone = ["FLOW", "SIG", "SIGNAL", "SINYAL", "BT", "BTEST", "BACKTEST", "W", "WATCH", "WL", "ALRT", "ALERT", "EQS", "SCREEN", "SCREENER", "SCR", "LP", "PANEL", "PAD", "LAUNCHPAD", "COMP", "CORR", "BANDING", "SEKTOR", "SECT", "PELUANG", "PROB", "FEAR"];
+  if (gone.includes(a)) { toast(`Fungsi ${a} sudah dihapus. Money flow ada di halaman tiap saham (ketik kodenya, mis. BBCA).`); return; }
+  if (alias[a] && !VIEWS.some((x) => x[0] === alias[a])) { toast("Fungsi " + a + " belum tersedia"); return; }
   if (a === "PORT" && b) {
     const eq = parseFloat(b.replace(/\./g, "")); if (eq > 0) { store.set("port", Object.assign(store.get("port", {}), { equity: eq })); }
   }
   if (alias[a]) { closeDetail(false); go(alias[a]); if (location.hash === "#" + alias[a]) route(); return; }
   if (stock(a)) {
-    if (b === "W" || b === "ADD") { setWatch(a, true); toast(a + " masuk watchlist"); }
     openDetail(a, true, { DES: "des", GP: "gp", G: "gp", FA: "fa", RV: "fa", DVD: "fa", DCF: "val", VAL: "val", FS: "fs", LK: "fs", LAPORAN: "fs", DVD: "dvd", DIVIDEN: "dvd", INF: "inf", CHIP: "inf", MODAL: "inf", QM: "qm", QUANT: "qm", MC: "qm", MONTE: "qm", GARCH: "qm", VOL: "qm", VAR: "qm", BETA: "qm", HMM: "qm", EE: "ee", PROYEKSI: "ee", FCST: "ee", FORECAST: "ee", CN: "cn", NEWS: "cn" }[b] || "gp"); return;
   }
   toast("Perintah tidak dikenal: " + a);
 }
 document.addEventListener("click", (e) => {
-  const st = e.target.closest("[data-star]"); if (st) { setWatch(st.dataset.star, !isWatched(st.dataset.star)); if (!$("#detail").hidden) { st.classList.toggle("on", isWatched(st.dataset.star)); st.textContent = isWatched(st.dataset.star) ? "★" : "☆"; } if (S.view === "watch") renderView(true); return; }
   const mch = e.target.closest("[data-mch],[data-mcd],[data-qms]"); if (mch && S.ticker && S.dtab === "qm") {
     if (mch.dataset.mch) S.mcH = +mch.dataset.mch; if (mch.dataset.mcd) S.mcDrift = mch.dataset.mcd; if (mch.dataset.qms) S.qms = mch.dataset.qms;
     const s = stock(S.ticker); disposeCharts(S.dcharts); $("#d-body").innerHTML = tabQm(s); qmAfter(s); $("#detail").scrollTop = 0; return; }
   const dt = e.target.closest("[data-dtab]"); if (dt && S.ticker) { openDetail(S.ticker, true, dt.dataset.dtab); return; }
-  if (e.target.closest("[data-qmreset]") && S.ticker) { store.set("qmmin", {}); const st = stock(S.ticker); if (st) sbtLoad(st, "qm"); return; }
-  if (e.target.closest("[data-sbtwin]") && S.view === "btest") { S.sbtWin = !S.sbtWin; const b = $("#sbt-sum"); if (b) b.innerHTML = sbtSumPanel(); return; }
-  const sb = e.target.closest("[data-sbts]"); if (sb && S.view === "btest") { S.sbtSort = sb.dataset.sbts; const b = $("#sbt-sum"); if (b) b.innerHTML = sbtSumPanel(); return; }
-  const sq = e.target.closest("[data-ssec]"); if (sq && S.view === "news") { S.ssec = sq.dataset.ssec; renderView(true); return; }
   const mc = e.target.closest("[data-mapc]"); if (mc) { S.mapColor = mc.dataset.mapc; renderView(true); return; }
   const ms = e.target.closest("[data-maps]"); if (ms) { S.mapSize = ms.dataset.maps; renderView(true); return; }
-  const ad = e.target.closest("[data-adel]"); if (ad) { store.set("alerts", alerts().filter((r) => String(r.id) !== ad.dataset.adel)); renderView(true); return; }
-  if (e.target.closest("#w-addbtn")) { const t = ($("#w-add").value || "").trim().toUpperCase(); if (stock(t)) { setWatch(t, true); renderView(true); } else toast("Ticker tidak ditemukan: " + t); return; }
-  if (e.target.closest("#a-addbtn")) { addAlert(); return; }
   const ff = e.target.closest("[data-fsfr]"); if (ff && S.ticker) { S.fsfr = ff.dataset.fsfr; openDetail(S.ticker, false, "fs"); return; }
   if (e.target.closest("#e-reset") && S.ticker) { const o = store.get("fc", {}); delete o[S.ticker]; store.set("fc", o); openDetail(S.ticker, false, "ee"); return; }
   if (e.target.closest("#v-reset") && S.ticker) { store.set("val", {}); const g = store.get("valg", {}); delete g[S.ticker]; store.set("valg", g); openDetail(S.ticker, false, "val"); return; }
-  if (e.target.closest("#a-notif")) { if ("Notification" in window) Notification.requestPermission().then(() => renderView(true)); return; }
-  if (e.target.closest("#a-clear")) { store.set("alog", []); renderView(true); return; }
   // bandingkan / jurnal
-  const dcp = e.target.closest("[data-dcomp]"); if (dcp) { const t = dcp.dataset.dcomp, cc = compCfg(); if (!cc.t.includes(t)) cc.t = cc.t.concat(t).slice(-6); store.set("comp", cc); closeDetail(false); go("comp"); if (location.hash === "#comp") route(); return; }
+  const dpo = e.target.closest("[data-dport]"); if (dpo) { pfAdd(dpo.dataset.dport); closeDetail(false); go("porto"); if (location.hash === "#porto") route(); return; }
   const djr = e.target.closest("[data-djr]"); if (djr) { S.jpre = djr.dataset.djr; closeDetail(false); go("jrnl"); if (location.hash === "#jrnl") route(); return; }
-  const cdl = e.target.closest("[data-cdel]"); if (cdl) { const cc = compCfg(); cc.t = cc.t.filter((t) => t !== cdl.dataset.cdel); store.set("comp", cc); renderView(true); return; }
-  const cw = e.target.closest("[data-cwin]"); if (cw) { const cc = compCfg(); cc.win = +cw.dataset.cwin; store.set("comp", cc); renderView(true); return; }
   if (e.target.closest("#j-add")) { jrAdd(); return; }
   if (e.target.closest("#j-undo")) { jrUndo(); return; }
   const jun = e.target.closest("[data-junsell]"); if (jun) { jrUnsell(jun.dataset.junsell); return; }
@@ -3138,30 +2196,12 @@ document.addEventListener("click", (e) => {
   const jcd = e.target.closest("[data-jcdel]"); if (jcd) { if (confirmDel()) { const j = jr(), x = j.closed.find((p) => String(p.id) === jcd.dataset.jcdel); j.closed = j.closed.filter((p) => String(p.id) !== jcd.dataset.jcdel); jrSave(j, `hapus trade ${x ? x.t : ""}`); renderView(true); } return; }
   if (e.target.closest("#j-exp")) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "idxq-jurnal", v: 1, at: new Date().toISOString(), jrnl: jr() }, null, 1)], { type: "application/json" }));
     a.download = `jurnal-idxq-${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
-  // screener
-  if (e.target.closest("#sr-add")) { const c = scrCfg(); c.rules.push({ f: "comp", op: ">=", v: 60 }); c.name = "kustom"; scrSet(c); renderView(true); return; }
-  if (e.target.closest("#sr-reset")) { const c = scrCfg(); c.rules = []; c.sec = c.sig = c.st = "ALL"; c.name = "kustom"; scrSet(c); S.cap = 200; renderView(true); return; }
-  if (e.target.closest("#sr-csv")) { scrCsv(); return; }
-  if (e.target.closest("#sr-save")) { const nm = ($("#sr-name").value || "").trim(); if (!nm) { toast("Isi nama presetnya dulu"); return; } const c = scrCfg(); c.name = nm; scrSet(c);
-    store.set("scrp", store.get("scrp", []).filter((p) => p.name !== nm).concat({ name: nm, cfg: { rules: c.rules, sec: c.sec, sig: c.sig, st: c.st } })); renderView(true); toast("Preset disimpan: " + nm); return; }
-  const sd = e.target.closest("[data-srdel]"); if (sd) { const c = scrCfg(); c.rules.splice(+sd.dataset.srdel, 1); c.name = "kustom"; scrSet(c); renderView(true); return; }
-  const spd = e.target.closest("[data-srpdel]"); if (spd) { const l = store.get("scrp", []); l.splice(+spd.dataset.srpdel, 1); store.set("scrp", l); renderView(true); return; }
-  const sp = e.target.closest("[data-srp]"); if (sp) { const id = sp.dataset.srp, i = +id.slice(1);
-    if (id[0] === "b") scrSet({ rules: SCR_PRE[i][2].map(([f, op, v]) => ({ f, op, v })), sec: "ALL", sig: "ALL", st: "ALL", name: SCR_PRE[i][0] });
-    else { const p = store.get("scrp", [])[i]; if (p) scrSet(Object.assign({ name: p.name }, JSON.parse(JSON.stringify(p.cfg)))); }
-    S.cap = 200; renderView(true); return; }
-  // layar multi-panel
-  const pl = e.target.closest("[data-padlay]"); if (pl) { const c = padCfg(); c.layout = pl.dataset.padlay; store.set("pad", c); renderView(true); return; }
-  const ps = e.target.closest("[data-padsub]"); if (ps) { const c = padCfg(), [i, k] = ps.dataset.padsub.split(":"); c.sub[i] = k; store.set("pad", c); renderView(true); return; }
-  const pg = e.target.closest("[data-padgo]"); if (pg) { const [t, tab] = pg.dataset.padgo.split("."); openDetail(t, true, tab); return; }
-  const pt = e.target.closest("[data-pt]"); if (pt && !e.target.closest("a")) { const c = padCfg(); c.t = pt.dataset.pt; store.set("pad", c); const y = window.scrollY; renderView(true); window.scrollTo(0, y); return; }
   const tk = e.target.closest("[data-t]"); if (tk && !e.target.closest("a")) { openDetail(tk.dataset.t); return; }
   const vw = e.target.closest("[data-view]"); if (vw) { closeDetail(false); go(vw.dataset.view); return; }
   const uk = e.target.closest("[data-updk]"); if (uk) { S.updk = uk.dataset.updk; renderView(true); return; }
   const so = e.target.closest("[data-sort]");
   if (so) { const [tab, k] = so.dataset.sort.split(":"); const cur = S.sort[tab]; S.sort[tab] = [k, cur[0] === k ? -cur[1] : (k === "ticker" || k === "sector" || k === "rank" ? 1 : -1)]; renderView(); return; }
-  const fs = e.target.closest("[data-fsec]"); if (fs) { S.fsec = fs.dataset.fsec; S.cap = 200; if (S.view !== "flow") go("flow"); else renderView(); return; }
-  const fg = e.target.closest("[data-fsig]"); if (fg) { S.fsig = fg.dataset.fsig; S.cap = 200; renderView(); return; }
+  const fs = e.target.closest("[data-fsec]"); if (fs) { go("map"); return; }
   const lq = e.target.closest("[data-liq]"); if (lq) { S.liq = lq.dataset.liq === "1"; S.q = ""; S.cap = 200; renderView(); return; }
   if (e.target.closest("[data-more]")) { S.cap += 300; renderView(true); return; }
   if (e.target.closest("[data-close]")) { closeDetail(); }
@@ -3185,7 +2225,6 @@ $("#nav").addEventListener("wheel", (e) => {      // roda mouse menggulir menu f
 }, { passive: false });
 const confirmDel = () => { const k = "_del" + Date.now().toString().slice(0, -3); if (S.delArm && Date.now() - S.delArm < 3000) { S.delArm = 0; return true; } S.delArm = Date.now(); toast("Klik ✕ sekali lagi untuk menghapus"); return false; };
 document.addEventListener("change", (e) => {      // bandingkan & jurnal
-  if (e.target.id === "c-add") { const t = (e.target.value || "").trim().toUpperCase(); if (!stock(t)) { toast("Ticker tidak ditemukan: " + t); return; } const cc = compCfg(); if (!cc.t.includes(t)) cc.t = cc.t.concat(t).slice(-6); store.set("comp", cc); renderView(true); return; }
   if (e.target.id === "j-t") { const s = stock((e.target.value || "").trim().toUpperCase()); if (s) { $("#j-px").value = s.last; $("#j-sl").value = s.levels.sl || ""; $("#j-tp").value = s.levels.tp1 || ""; } return; }
   if (e.target.id === "j-imp" && e.target.files[0]) {
     e.target.files[0].text().then((txt) => { const o = JSON.parse(txt), j = o.jrnl || o; if (!Array.isArray(j.open) || !Array.isArray(j.closed)) throw new Error("format");
@@ -3196,15 +2235,6 @@ document.addEventListener("change", (e) => {      // bandingkan & jurnal
       .catch(() => toast("File tidak bisa dibaca sebagai cadangan jurnal"));
   }
 });
-document.addEventListener("change", (e) => {      // screener & layar multi-panel
-  const sr = e.target.dataset && e.target.dataset.sr;
-  if (sr) { const c = scrCfg(), [i, k] = sr.split(":");
-    if (i === "x") c[k] = e.target.value; else if (c.rules[+i]) c.rules[+i][k] = k === "v" ? (e.target.value === "" ? "" : parseFloat(e.target.value)) : e.target.value;
-    c.name = "kustom"; scrSet(c); S.cap = 200; renderView(true); return; }
-  const pty = e.target.dataset && e.target.dataset.padtype;
-  if (pty != null) { const c = padCfg(); c.panels[+pty] = e.target.value; delete c.sub[pty]; store.set("pad", c); renderView(true); return; }
-  if (e.target.id === "pad-t") { const t = (e.target.value || "").trim().toUpperCase(); if (stock(t)) { const c = padCfg(); c.t = t; store.set("pad", c); renderView(true); } else toast("Ticker tidak ditemukan: " + t); }
-});
 document.addEventListener("change", (e) => {      // asumsi proyeksi (EE)
   const m = /^e-(g|tg|m)$/.exec(e.target.id || ""); if (!m || !S.ticker) return;
   const v = parseFloat(e.target.value) / 100; if (!(v >= -0.5 && v <= 0.8)) return;
@@ -3212,17 +2242,6 @@ document.addEventListener("change", (e) => {      // asumsi proyeksi (EE)
   ["g", "tg", "m"].forEach((k) => { const el = $("#e-" + k); if (el && el.value !== "") cur[k] = parseFloat(el.value) / 100; });
   o[S.ticker] = cur; store.set("fc", o);
   const y = $("#detail").scrollTop; openDetail(S.ticker, false, "ee").then(() => { $("#detail").scrollTop = y; });
-});
-document.addEventListener("change", (e) => {      // batas minimum per model QM (backtest per saham)
-  const k = e.target.dataset && e.target.dataset.qmmin; if (!k || !S.ticker) return;
-  const m = store.get("qmmin", {}); if (e.target.value) m[k] = e.target.value; else delete m[k]; store.set("qmmin", m);
-  const st = stock(S.ticker); if (st) sbtLoad(st, "qm");
-});
-document.addEventListener("change", (e) => {      // margin of safety backtest per saham
-  if (e.target.id !== "v-mos" || !S.ticker) return;
-  const v = parseFloat(e.target.value) / 100; if (!(v >= 0 && v <= 0.6)) return;
-  store.set("val", Object.assign(store.get("val", {}), { mos: v }));
-  const y = $("#detail").scrollTop; openDetail(S.ticker, false, S.dtab).then(() => { $("#detail").scrollTop = y; });
 });
 document.addEventListener("change", (e) => {      // asumsi valuasi
   const m = /^v-(w|g|tg|coe)$/.exec(e.target.id || ""); if (!m || !S.ticker) return;

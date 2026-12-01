@@ -26,7 +26,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.30.0"
+VERSION = "0.31.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -465,6 +465,25 @@ def main(argv=None):
                 if pp:
                     slim[t]["last" + fr] = pp[-1]
         put({**fund_out, "items": slim, "fs": sum(1 for q in fund.values() if q.get("fs"))}, Path(args.out).parent / "fund.json")
+    try:     # histori harga ±5 tahun untuk PORT (simulasi portofolio): tanggal + IHSG, lalu satu file kecil per saham
+        pdir = Path(args.out).parent / "px"
+        pdir.mkdir(parents=True, exist_ok=True)
+        for f in pdir.glob("*.json"):
+            f.unlink()
+        cc = F["c"].iloc[-1260:]
+        ihp = reg["ihsg"].reindex(cc.index).ffill()
+        put({"d": [str(x.date()) for x in cc.index], "ihsg": [None if not np.isfinite(x) else round(float(x), 2) for x in ihp.values]}, pdir / "_ix.json")
+        keep = {s_["ticker"] for s_ in stocks}
+        n_px = 0
+        for t in cc.columns:
+            v = cc[t].values
+            if t not in keep or np.isfinite(v).sum() < 60:
+                continue
+            put({"c": [None if not np.isfinite(x) else (round(float(x)) if x >= 50 else round(float(x), 1)) for x in v]}, pdir / f"{t}.json")
+            n_px += 1
+        log.info("Histori harga PORT: %d saham × %d hari", n_px, len(cc))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Histori harga PORT dilewati: %s", e)
     put(out, args.out)
     if not args.demo:
         notify.send(prev, out, site_url)
