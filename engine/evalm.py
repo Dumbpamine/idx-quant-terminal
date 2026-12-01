@@ -85,7 +85,6 @@ def ols_nw(y, X, lag=5):
     X = np.column_stack([np.ones(len(y)), X])
     b = np.linalg.lstsq(X, y, rcond=None)[0]
     e = y - X @ b
-    n = len(y)
     XtX_i = np.linalg.inv(X.T @ X)
     S = (X * e[:, None]).T @ (X * e[:, None])
     for L in range(1, lag + 1):
