@@ -2128,7 +2128,7 @@ async function openDetail(t, push = true, tab = "gp") {
   el.innerHTML = dHead(s) + `
   <div class="grid g21">
     <div class="stack">
-      <div class="panel"><h3>Chart Harian <span class="fn">candle · MA20/50/200 · volume diwarnai arah flow</span></h3><div class="pb">
+      <div class="panel"><h3>Chart Harian <span class="fn">candle · VWAP 20/50/200 hari · volume diwarnai arah flow</span></h3><div class="pb">
         <div class="chart lg" id="d-px"><div class="legend" id="d-lg"></div></div></div></div>
       <div class="panel"><h3>Kumulatif Net Flow <span class="fn">Rp miliar · estimasi</span></h3><div class="pb"><div class="chart sm" id="d-nf"></div>
         <div class="note">Garis naik = transaksi lebih banyak terjadi di sisi beli (uang masuk); turun = uang keluar. Diestimasi dari harga & volume harian, bukan data broker.</div></div></div>
@@ -2151,7 +2151,7 @@ async function openDetail(t, push = true, tab = "gp") {
       <div class="panel"><h3>Data Harga</h3><div class="pb"><dl class="kv small">
         <dt>Return 1M / 1B / 3B / 12B</dt><dd><span class="${cls(s.ind.ret5)}">${pct(s.ind.ret5)}</span> / <span class="${cls(s.ind.ret21)}">${pct(s.ind.ret21)}</span> / <span class="${cls(s.ind.ret63)}">${pct(s.ind.ret63)}</span> / <span class="${cls(s.ind.ret252)}">${pct(s.ind.ret252)}</span></dd>
         <dt>52W high / low</dt><dd>${num(s.ind.hi52)} / ${num(s.ind.lo52)}</dd>
-        <dt>MA20 / MA50 / MA200</dt><dd>${num(s.ind.ma20)} / ${num(s.ind.ma50)} / ${num(s.ind.ma200)}</dd>
+        <dt>VWAP 20 / 50 / 200 hari</dt><dd>${num(s.ind.vw20)} / ${num(s.ind.vw50)} / ${num(s.ind.vw200)}</dd>
         <dt>RSI-14</dt><dd>${num(s.ind.rsi)}</dd></dl></div></div>
       <div class="panel" id="ai-panel" hidden><h3>AI Brief <span class="fn">Claude</span></h3><div class="pb">
         <button class="btn" id="ai-btn">Buat ringkasan analisis</button><div id="ai-out"></div></div></div>
@@ -2161,7 +2161,8 @@ async function openDetail(t, push = true, tab = "gp") {
   const c = mkChart($("#d-px"), S.dcharts, { localization: { priceFormatter: (x) => num(x, 0) } });
   const cs = c.addCandlestickSeries({ upColor: COL.up, downColor: COL.down, borderVisible: false, wickUpColor: COL.up, wickDownColor: COL.down, priceFormat: { type: "price", precision: 0, minMove: 1 } });
   cs.setData(dates.map((tm, i) => ({ time: tm, open: s.series.o[i], high: s.series.h[i], low: s.series.l[i], close: s.series.c[i] })).filter((x) => x.close != null));
-  [["ma20", COL.s1, 0], ["ma50", COL.s2, 0], ["ma200", COL.s3, 2]].forEach(([k, col, st]) => {
+  [["vw20", COL.s1, 0], ["vw50", COL.s2, 0], ["vw200", COL.s3, 2]].forEach(([k, col, st]) => {
+    if (!s.series[k]) return;
     c.addLineSeries({ color: col, lineWidth: 1, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }).setData(ser(dates, s.series[k]));
   });
   const vs = c.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
@@ -2170,7 +2171,7 @@ async function openDetail(t, push = true, tab = "gp") {
   c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 3 });
   const lg = $("#d-lg");
   const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> O ${num(s.series.o[i])} H ${num(s.series.h[i])} L ${num(s.series.l[i])} C <b>${num(s.series.c[i])}</b> · Vol ${num((s.series.v[i] || 0) / 100)} lot · Flow <span class="${cls(s.series.nf[i])}">${rp(s.series.nf[i])}</span>
-    <i style="background:${COL.s1}"></i>MA20<i style="background:${COL.s2}"></i>MA50<i class="dash" style="color:${COL.s3}"></i>MA200`; };
+    <i style="background:${COL.s1}"></i>VWAP 20H<i style="background:${COL.s2}"></i>VWAP 50H<i class="dash" style="color:${COL.s3}"></i>VWAP 200H`; };
   setLg(n - 1);
   c.subscribeCrosshairMove((q) => { const i = q && q.time ? dates.indexOf(q.time) : -1; setLg(i >= 0 ? i : n - 1); });
   let cum = 0; const cumv = s.series.nf.map((x) => (cum += x || 0));

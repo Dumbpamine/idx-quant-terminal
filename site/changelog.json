@@ -2,6 +2,16 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.32.1",
+   "d": "2026-12-03",
+   "t": "Chart saham: moving average diganti VWAP",
+   "k": "fitur",
+   "x": [
+    "Garis MA20/50/200 di chart tiap saham diganti VWAP bergulir 20, 50 & 200 hari (Σ harga tipikal × volume ÷ Σ volume)",
+    "Panel Data Harga di halaman saham menampilkan nilai VWAP 20/50/200 hari"
+   ]
+  },
+  {
    "v": "0.32",
    "d": "2026-12-01",
    "t": "F4 MAKRO: suku bunga, inflasi & tekanan politik; histori narasi 12 bulan",

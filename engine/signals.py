@@ -47,7 +47,7 @@ def snapshot(F, comp_live, comp_hist, cond, sent, universe, cfg, regime_label, n
     cl = {k: cond[k].iloc[-1].to_dict() for k in ("entry", "strong", "exit", "entry_raw") if cond.get(k) is not None}
     mf = str(s.get("market_filter") or "").upper()
     max_atr = s.get("max_atr_pct")
-    tails = {k: frames[k].iloc[-nbars:] for k in ("o", "h", "l", "c", "v", "ma20", "ma50", "ma200", "nf1")}
+    tails = {k: frames[k].iloc[-nbars:] for k in ("o", "h", "l", "c", "v", "vwap20", "vwap50", "vwap200", "nf1")}
     score_tail = comp_hist.iloc[-nbars:]
     gate_open = bool(cond["gate"].iloc[-1]) if cond.get("gate") is not None else True
     tr_ok = cond["trend_ok"].iloc[-1].to_dict()
@@ -125,7 +125,7 @@ def snapshot(F, comp_live, comp_hist, cond, sent, universe, cfg, regime_label, n
         series[t] = {
             "o": _col(tails["o"][t]), "h": _col(tails["h"][t]), "l": _col(tails["l"][t]),
             "c": _col(tails["c"][t]), "v": _col(tails["v"][t]),
-            "ma20": _col(tails["ma20"][t]), "ma50": _col(tails["ma50"][t]), "ma200": _col(tails["ma200"][t]),
+            "vw20": _col(tails["vwap20"][t]), "vw50": _col(tails["vwap50"][t]), "vw200": _col(tails["vwap200"][t]),
             "nf": _col(tails["nf1"][t], 2, 1e-9), "score": _col(score_tail[t]),
         }
         stocks.append({
@@ -144,6 +144,7 @@ def snapshot(F, comp_live, comp_hist, cond, sent, universe, cfg, regime_label, n
                      "fnet5": rp_bn(L["fnet5"]) if "fnet5" in L and L["fnet5"] is not None else None,
                      "fnet20": rp_bn(L["fnet20"]) if "fnet20" in L and L["fnet20"] is not None else None},
             "ind": {"rsi": _f(rsi, 1), "ma20": _f(L["ma20"], 0), "ma50": _f(L["ma50"], 0), "ma200": _f(L["ma200"], 0),
+                    "vw20": _f(L["vwap20"], 0), "vw50": _f(L["vwap50"], 0), "vw200": _f(L["vwap200"], 0),
                     "z20": _f(L["z20"], 2), "ret5": _f(L["ret5"], 4), "ret21": _f(L["ret21"], 4),
                     "ret63": _f(L["ret63"], 4), "ret252": _f(L["ret252"], 4), "mom_12_1": _f(L["mom_12_1"], 4),
                     "hi52": _f(L["hi252"], 0), "lo52": _f(L["lo252"], 0), "prox52": _f(L["prox52"], 3)},

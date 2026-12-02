@@ -47,6 +47,10 @@ def compute(panels: dict[str, pd.DataFrame], cfg: dict, foreign: pd.DataFrame | 
     F["ma20"] = ind.sma(c, 20)
     F["ma50"] = ind.sma(c, 50)
     F["ma200"] = ind.sma(c, 200)
+    # VWAP bergulir n hari: Σ(harga tipikal × volume) ÷ Σ volume — garis di chart saham
+    pv, vv = ((h + l + c) / 3) * v, v.where(c.notna())
+    for n in (20, 50, 200):
+        F[f"vwap{n}"] = pv.rolling(n, min_periods=n).sum() / vv.rolling(n, min_periods=n).sum().replace(0, np.nan)
     F["ma50_slope"] = F["ma50"] / F["ma50"].shift(10) - 1
     F["rsi14"] = ind.rsi(c, 14)
     F["atr14"] = ind.atr(h, l, c, 14)
