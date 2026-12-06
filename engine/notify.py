@@ -39,7 +39,7 @@ def send(prev: dict | None, new: dict, site_url: str | None):
         msgs.insert(0, f"⚠️ Rezim pasar: {prev['market']['regime']['label']} → <b>{new['market']['regime']['label']}</b>")
     if not msgs:
         return
-    text = "📊 <b>IDX Quant Terminal</b>\n" + "\n".join(msgs[:25])
+    text = "📊 <b>Dumbpamine · IDX Terminal</b>\n" + "\n".join(msgs[:25])
     if site_url:
         text += f"\n\n{site_url}"
     try:

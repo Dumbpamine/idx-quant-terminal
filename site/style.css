@@ -1,10 +1,10 @@
 :root{
   --bg:#000;--panel:#070707;--panel2:#0d0d0d;--line:#222;--line2:#2d2d2d;
-  --amber:#ffa028;--amber-d:#cf7d0e;--text:#e6e6e6;--muted:#8c8c8c;--dim:#5a5a5a;
+  --amber:#ffa028;--brand:#ff0b0b;--amber-d:#cf7d0e;--text:#e6e6e6;--muted:#8c8c8c;--dim:#5a5a5a;
   --up:#2ebd6b;--down:#f0474f;--neu:#7a7a7a;--blue:#4aa3e8;
   --s1:#cf7d0e;--s2:#2e8fd0;--s3:#d0559a;
   --key:#f5c518;
-  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
 html,body{overflow-x:hidden;margin:0;background:var(--bg);color:var(--text);font:12px/1.45 var(--mono);-webkit-font-smoothing:antialiased}
@@ -17,7 +17,12 @@ button,input,select{font:inherit;color:inherit}
 
 /* ---------- header ---------- */
 #top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top));background:#000;border-bottom:1px solid var(--line2)}
-.brand{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:8px;white-space:nowrap;text-decoration:none;color:inherit}
+.brand svg{width:18px;height:18px;flex:none}
+.brand .wm{color:#f2f2f2;font-weight:700;letter-spacing:3px;font-size:13px}
+.brand .sub{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.brand .sub:after{content:"_";color:var(--brand);animation:blink 1s steps(1) infinite;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
 .logo{background:var(--amber);color:#000;font-weight:700;padding:1px 6px;letter-spacing:1px}
 .brand-sub{color:var(--amber);font-weight:600;letter-spacing:2px;font-size:11px}
 .cmd-wrap{flex:1;display:flex;align-items:center;background:#0b0b0b;border:1px solid var(--line2);padding:0 8px;min-width:0}
@@ -48,7 +53,7 @@ button,input,select{font:inherit;color:inherit}
 #nav{display:flex;gap:4px;padding:6px 12px;border-bottom:1px solid var(--line);background:#000;overflow-x:auto}
 #nav button{display:flex;align-items:center;gap:6px;background:#111;border:1px solid var(--line2);padding:4px 10px 4px 4px;cursor:pointer;white-space:nowrap}
 #nav button .k{background:var(--key);color:#000;font-weight:700;padding:0 4px;font-size:10px}
-#nav button.on{background:#2a1a04;border-color:var(--amber);color:var(--amber)}
+#nav button.on{background:#1a0303;border-color:var(--brand);color:#f2f2f2}
 #nav button:hover{border-color:var(--amber-d)}
 
 /* ---------- layout ---------- */
@@ -369,6 +374,12 @@ input[data-pfwi]:focus{outline:none;border-color:var(--amber)}
 .gauge.rev{background:linear-gradient(90deg,#0f7a3a,#3a3a3a 50%,#8a1c22)}
 
 /* tombol pindah ke Macro Terminal */
-.xsite{color:var(--amber);border:1px solid var(--amber);padding:3px 9px;font-size:11px;font-weight:600;letter-spacing:1px;text-decoration:none;white-space:nowrap}
-.xsite:hover{background:var(--amber);color:#000}
+.xsite{color:#f2f2f2;border:1px solid var(--brand);padding:3px 9px;font-size:11px;font-weight:600;letter-spacing:1px;text-decoration:none;white-space:nowrap}
+.xsite:hover{background:var(--brand);color:#fff}
 @media (max-width:820px){.xsite .hide-m{display:none}}
+
+::selection{background:var(--brand);color:#fff}
+@media (max-width:820px){.brand .sub{display:none}.brand .wm{letter-spacing:1px;font-size:12px}}
+/* Rating Kualitas Dumbpamine */
+.rtb{display:inline-block;min-width:30px;text-align:center;font-weight:700;font-size:11px;letter-spacing:.5px;padding:1px 5px;border:1px solid var(--rc);color:var(--rc);background:color-mix(in srgb,var(--rc) 14%,transparent);cursor:pointer;vertical-align:middle}
+.rtb.lg{font-size:24px;padding:6px 12px;min-width:76px}

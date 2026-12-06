@@ -1,7 +1,7 @@
 /* Service worker: app shell cache-first, data network-first (offline tetap tampil data terakhir). */
-const CACHE = "idxq-v41";
+const CACHE = "idxq-v43";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest",
-  "vendor/lightweight-charts.standalone.production.js", "icons/icon-192.png", "icons/icon-512.png"];
+  "vendor/lightweight-charts.standalone.production.js", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

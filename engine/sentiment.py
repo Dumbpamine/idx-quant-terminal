@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 log = logging.getLogger("sentiment")
-UA = {"User-Agent": "Mozilla/5.0 (compatible; IDXQuantTerminal/1.0)"}
+UA = {"User-Agent": "Mozilla/5.0 (compatible; DumbpamineTerminal/1.0)"}
 
 # ------------------------------------------------------------------ leksikon
 PHRASES = {

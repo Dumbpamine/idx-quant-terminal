@@ -2,6 +2,27 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.34",
+   "d": "2026-12-07",
+   "t": "Rating Kualitas Dumbpamine (AAA–CCC)",
+   "k": "fitur",
+   "x": [
+    "Rating internal kualitas fundamental tiap saham, bukan peringkat kredit: skor 0–100 dari 6 pilar (neraca 25%, profitabilitas 25%, pertumbuhan/CAGR 15%, kualitas laba 15%, stabilitas 10%, skala & likuiditas 10%)",
+    "Bank & keuangan memakai ekuitas/aset dan profitabilitas berbobot lebih besar; rem mutlak untuk ekuitas negatif, rugi, utang berlebih, FCF negatif beruntun, data pendek",
+    "Tampil di header halaman saham, ringkasan fundamental, panel rincian di tab FA, kolom & rating rata-rata di PORT, dan pilihan warna di MAP"
+   ]
+  },
+  {
+   "v": "0.33",
+   "d": "2026-12-07",
+   "t": "Rebrand: Dumbpamine IDX Terminal",
+   "k": "fitur",
+   "x": [
+    "Logo, nama, ikon aplikasi, favicon & huruf (JetBrains Mono) disamakan dengan Macro Terminal Dumbpamine",
+    "Aksen merah Dumbpamine untuk menu aktif & tombol pindah terminal; notifikasi Telegram & halaman Crypto ikut berganti nama"
+   ]
+  },
+  {
    "v": "0.32.2",
    "d": "2026-12-07",
    "t": "Tombol pindah ke Macro Terminal",

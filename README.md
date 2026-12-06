@@ -1,4 +1,4 @@
-# IDX Quant Terminal
+# Dumbpamine IDX Terminal
 
 Terminal kuantitatif saham BEI bergaya Bloomberg: **money flow, sinyal IN/EXIT, position sizing sesuai modal, rezim pasar, dan sentimen berita** — update otomatis tiap ±30 menit saat jam bursa, bisa dibuka online di laptop dan dipasang sebagai **app di HP** (PWA). Gratis: jalan di GitHub Actions + GitHub Pages, tanpa server.
 
@@ -272,6 +272,10 @@ Arah baru: investor jangka panjang, lebih sedikit layar. Menu: **F1 MKT · F2 PO
 - **F2 PORT**: user memilih saham & porsi → CAGR, volatilitas, Sharpe, Calmar, Sortino, max drawdown, VaR 95%, beta, porsi risiko per saham, korelasi; bobot sama / risk parity. Histori harga ±5 tahun per saham di `site/data/px/` (ditulis `engine/run.py`; harga belum termasuk dividen).
 - **F3 SENT**: arah nada berita per hari & per topik (`engine/narasi.py`; histori di `track/narasi.json`, isi mundur lewat workflow **Isi Histori Narasi Berita**).
 - **F4 MAKRO** (`engine/makro.py`, cache harian): BI Rate, Fed funds, inflasi (BIS), proyeksi OECD, futures Fed funds (Yahoo), arah BI Rate 3 bulan (aturan 5 pendorong, uji mundur sejak 2008), indeks tekanan politik & pasar 0–100. World Bank, FRED & IMF tidak bisa diakses dari GitHub Actions (timeout/403); situs BI tidak di-scrape.
+
+## Rating Kualitas Dumbpamine (v0.34, Des 2026)
+
+`engine/rating.py` — rating **internal** kualitas fundamental AAA–CCC (bukan peringkat kredit; perusahaan pemeringkat efek di Indonesia wajib berizin OJK, POJK 38/2018). Skor 0–100 dari 6 pilar dengan ambang absolut: kesehatan neraca 25% (utang/ekuitas, utang bersih/EBITDA, current ratio, ekuitas/aset), profitabilitas 25% (ROE, ROA, margin operasi & bersih), pertumbuhan 15% (CAGR pendapatan & laba 3–4 tahun, dibatasi ±30%/th, konsistensi), kualitas laba 15% (arus kas operasi ÷ laba, tahun FCF positif, akrual Sloan), stabilitas 10%, skala & likuiditas 10%. Keuangan: tanpa kualitas laba & rasio utang, neraca = ekuitas/aset, profitabilitas 35%. Rem: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas > 3 → maks BB, FCF negatif 3 tahun → maks BBB, laporan < 3 tahun → maks A. Batas: AAA ≥ 85, AA ≥ 75, A ≥ 65, BBB ≥ 55, BB ≥ 45, B ≥ 35. Data laporan Yahoo hanya ±4–5 tahun, jadi belum bisa diuji mundur sebagai prediktor; log engine mencatat sebaran rating dan median volatilitas & drawdown 12 bulan per rating sebagai cek kewajaran.
 
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.

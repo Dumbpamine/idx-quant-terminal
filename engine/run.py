@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import narasi, makro
+from . import narasi, makro, rating
 from . import backtest, crypto, data, features, notify, regime, sentiment, signals
 from . import sectsent
 from . import beneish, flowx, fundamentals, globalmkt, prob, qmodels, sentlive, sentmkt, track, volmc
@@ -27,7 +27,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.32.2"
+VERSION = "0.34.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -396,7 +396,23 @@ def main(argv=None):
                      [None if v is None else round(v / 1e12, 2) for v in b.get("rev", [])], [None if v is None else round(v / 1e12, 2) for v in b.get("ni", [])])
         log.info("  %s dividen %s | split %s | kalender %s", t, fund[t].get("dvd", [])[-4:], fund[t].get("split"), fund[t].get("cal"))
         log.info("  %s konsensus: target %s (%s analis) EPS depan %s rekomendasi %s", t, fund[t].get("tgt"), fund[t].get("n_an"), fund[t].get("feps"), fund[t].get("rec_k"))
-    fund_out = {"source": "SIMULASI" if args.demo else "Yahoo Finance", "n": len(fund), "items": fund}
+    RT, rsum = {}, None
+    try:     # Rating Kualitas Dumbpamine (AAA–CCC): rating internal kualitas fundamental, bukan peringkat kredit
+        RT = rating.rate(fund, universe, F["avg_val20"].iloc[-1].to_dict())
+        lr = np.log(F["c"].iloc[-253:]).diff()
+        c252 = F["c"].iloc[-252:]
+        rsum = rating.summary(RT, (lr.std() * np.sqrt(252)).to_dict(), (c252 / c252.cummax() - 1).min().to_dict())
+        log.info("Rating kualitas: %d saham | sebaran %s | median vol & DD 12 bln per rating %s", rsum["n"], rsum["dist"],
+                 {g: (v["vol"], v["mdd"]) for g, v in rsum["risk"].items() if v["n"]})
+        for t in [x for x in ("BBCA", "BBRI", "TLKM", "ASII", "ADRO", "GOTO", "UNVR") if x in RT]:
+            log.info("  rating %s: %s (skor %s, sebelum rem %s) pilar %s rem %s", t, RT[t]["r"], RT[t]["s"], RT[t]["r0"], RT[t]["p"], RT[t]["cap"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("Rating kualitas dilewati: %s", e)
+    for s_ in stocks:
+        if s_["ticker"] in RT:
+            s_["rt"] = {"r": RT[s_["ticker"]]["r"], "s": RT[s_["ticker"]]["s"]}
+    fund = {t: {**q, "rt": RT.get(t)} for t, q in fund.items()}        # salinan: cache fundamental tidak ikut berubah
+    fund_out = {"source": "SIMULASI" if args.demo else "Yahoo Finance", "n": len(fund), "items": fund, "rating": rsum}
     if inline:
         for s in stocks:
             s["series"] = series[s["ticker"]]

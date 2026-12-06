@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>IDX Quant Terminal</title>
+<title>IDX Terminal · Dumbpamine</title>
+<meta name="description" content="Dumbpamine IDX Terminal: fundamental, money flow, risiko portofolio, narasi berita & makro Indonesia untuk investor saham BEI.">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="IDXQ">
+<meta name="apple-mobile-web-app-title" content="IDX Terminal">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="top">
-  <div class="brand"><span class="logo">IDXQ</span><span class="brand-sub">QUANT TERMINAL</span></div>
+  <a class="brand" href="./#mkt" aria-label="Dumbpamine IDX Terminal, beranda"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#2A2A2A"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg><span class="wm">DUMBPAMINE</span><span class="sub">IDX Terminal</span></a>
   <div class="cmd-wrap">
     <span class="cmd-prompt">&gt;</span>
     <input id="cmd" list="tickers" autocomplete="off" spellcheck="false" placeholder="BBCA · BBCA FA · BBCA DCF · PORT · SENT · HELP  lalu Enter">
@@ -33,10 +35,10 @@
 <nav id="nav"></nav>
 <main id="view" aria-live="polite"></main>
 <section id="detail" hidden></section>
-<footer>Bukan rekomendasi investasi · Data: Yahoo Finance, BEI, Google News, CNBC Indonesia · Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)</footer>
+<footer>© Dumbpamine · Bukan rekomendasi investasi · Data: Yahoo Finance, BEI, Google News, CNBC Indonesia · Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)</footer>
 <div id="login" hidden>
   <form id="lg-form" autocomplete="on">
-    <div class="brand"><span class="logo">IDXQ</span><span class="brand-sub">QUANT TERMINAL</span></div>
+    <div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#2A2A2A"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg><span class="wm">DUMBPAMINE</span><span class="sub">IDX Terminal</span></div>
     <label>Username<input id="lg-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label>Password<input id="lg-pass" name="password" type="password" autocomplete="current-password" required></label>
     <label class="keep"><input id="lg-keep" type="checkbox" checked> Ingat perangkat ini</label>

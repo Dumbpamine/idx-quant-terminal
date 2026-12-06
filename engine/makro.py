@@ -25,7 +25,7 @@ import requests
 
 log = logging.getLogger("makro")
 WIB = timezone(timedelta(hours=7))
-UA = {"User-Agent": "Mozilla/5.0 (compatible; IDXQuantTerminal/1.0)"}
+UA = {"User-Agent": "Mozilla/5.0 (compatible; DumbpamineTerminal/1.0)"}
 TARGET = (1.5, 3.5)            # sasaran inflasi BI 2,5% ± 1%
 MONTHS = "FGHJKMNQUVXZ"
 
