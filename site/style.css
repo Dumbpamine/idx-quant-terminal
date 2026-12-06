@@ -367,3 +367,8 @@ select[data-qmmin]{background:#111;color:#ddd;border:1px solid #333;padding:1px 
 input[data-pfwi]{background:#0f0f0f;border:1px solid var(--line2);color:var(--amber);padding:2px 6px;font:inherit}
 input[data-pfwi]:focus{outline:none;border-color:var(--amber)}
 .gauge.rev{background:linear-gradient(90deg,#0f7a3a,#3a3a3a 50%,#8a1c22)}
+
+/* tombol pindah ke Macro Terminal */
+.xsite{color:var(--amber);border:1px solid var(--amber);padding:3px 9px;font-size:11px;font-weight:600;letter-spacing:1px;text-decoration:none;white-space:nowrap}
+.xsite:hover{background:var(--amber);color:#000}
+@media (max-width:820px){.xsite .hide-m{display:none}}
