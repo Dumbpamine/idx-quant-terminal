@@ -2,6 +2,18 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.35",
+   "d": "2026-12-07",
+   "t": "Tab F2 RATING: rating kualitas semua saham",
+   "k": "fitur",
+   "x": [
+    "Daftar semua saham ber-rating AAA–CCC dengan skor 6 pilar, PER, PBV, ROE, yield & selisih ke harga wajar",
+    "Filter per rating, sektor, nama & 'layak investasi (≥ BBB)', urut per pilar; klik saham membuka rincian di tab FA",
+    "Panel sebaran rating, rating vs volatilitas & drawdown 12 bulan, rata-rata skor per sektor",
+    "Menu bergeser: F3 PORT, F4 SENT, F5 MAKRO, F6 MAP"
+   ]
+  },
+  {
    "v": "0.34",
    "d": "2026-12-07",
    "t": "Rating Kualitas Dumbpamine (AAA–CCC)",

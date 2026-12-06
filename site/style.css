@@ -383,3 +383,5 @@ input[data-pfwi]:focus{outline:none;border-color:var(--amber)}
 /* Rating Kualitas Dumbpamine */
 .rtb{display:inline-block;min-width:30px;text-align:center;font-weight:700;font-size:11px;letter-spacing:.5px;padding:1px 5px;border:1px solid var(--rc);color:var(--rc);background:color-mix(in srgb,var(--rc) 14%,transparent);cursor:pointer;vertical-align:middle}
 .rtb.lg{font-size:24px;padding:6px 12px;min-width:76px}
+.rtdist{display:grid;grid-template-columns:44px minmax(0,1fr) 40px;gap:8px;align-items:center;padding:3px 0}
+.rtdist .bar{height:12px;background:#111}.rtdist .bar span{display:block;height:100%}

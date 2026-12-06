@@ -9,8 +9,8 @@ const S = {
   dtab: "gp", fund: null, mapColor: "chg", mapSize: "val",
 };
 const VIEWS = [
-  ["mkt", "F1", "MKT", "Pasar"], ["porto", "F2", "PORT", "Portofolio & risiko"], ["news", "F3", "SENT", "Arah narasi berita"],
-  ["makro", "F4", "MAKRO", "Suku bunga & tekanan politik"], ["map", "F5", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
+  ["mkt", "F1", "MKT", "Pasar"], ["rating", "F2", "RATING", "Rating kualitas saham"], ["porto", "F3", "PORT", "Portofolio & risiko"], ["news", "F4", "SENT", "Arah narasi berita"],
+  ["makro", "F5", "MAKRO", "Suku bunga & tekanan politik"], ["map", "F6", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
   ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
 const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
@@ -199,7 +199,7 @@ function renderView(keep) {
   const y = window.scrollY;
   disposeCharts(S.charts);
   $$("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
-  const v = { mkt: vMkt, porto: vPorto, news: vNews, makro: vMakro, help: vHelp, map: vMap, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
+  const v = { mkt: vMkt, rating: vRating, porto: vPorto, news: vNews, makro: vMakro, help: vHelp, map: vMap, jrnl: vJrnl, trk: vTrk, evts: vEvts, upd: vUpd }[S.view];
   $("#view").innerHTML = "";
   v($("#view"));
   window.scrollTo(0, keep ? y : 0);
@@ -363,7 +363,76 @@ function portDefaults() {
   return { equity: p.equity, risk: p.risk_per_trade * 100, maxpos: p.max_positions, maxw: p.max_weight * 100, maxsec: p.max_sector * 100,
     feeb: S.d.rules.fee_buy * 100, regime: true, entry: "last", buyFactor: 75, dd: 0 };
 }
-/* ================= F2 PORT · simulasi portofolio & risiko ================= */
+/* ================= F2 RATING · peringkat kualitas semua saham ================= */
+const RT_SORT = [["s", "Skor"], ["neraca", "Neraca"], ["profit", "Profitabilitas"], ["growth", "Pertumbuhan"], ["quality", "Kualitas laba"], ["stab", "Stabilitas"], ["scale", "Skala"], ["up", "Selisih harga wajar"]];
+function vRating(root) {
+  root.innerHTML = `<span class="mut">Memuat rating…</span>`;
+  loadFund().then(() => { if (S.view === "rating") rtRender(root); });
+}
+function rtRender(root) {
+  const F0 = (S.fund && S.fund.items) || {}, sum = S.fund && S.fund.rating;
+  const st = (S.rtF = S.rtF || { g: "", sec: "", q: "", sort: "s", ig: false });
+  const all = S.d.stocks.filter((s) => F0[s.ticker] && F0[s.ticker].rt).map((s) => ({ s, f: F0[s.ticker], rt: F0[s.ticker].rt, up: upside(s) }));
+  if (!all.length) { root.innerHTML = `<div class="callout">Rating belum tersedia. Tunggu update data berikutnya (rating dihitung dari laporan keuangan di tab FA).</div>`; return; }
+  const secs = [...new Set(all.map((x) => x.s.sector))].sort();
+  const q = st.q.trim().toUpperCase();
+  let rows = all.filter((x) => (!st.g || x.rt.r === st.g) && (!st.sec || x.s.sector === st.sec) && (!st.ig || RT_ORDER.indexOf(x.rt.r) <= 3) &&
+    (!q || x.s.ticker.includes(q) || String(x.s.name || "").toUpperCase().includes(q)));
+  const key = (x) => (st.sort === "s" ? x.rt.s : st.sort === "up" ? x.up : x.rt.p[st.sort]);
+  rows.sort((a, b) => (key(b) ?? -1e9) - (key(a) ?? -1e9));
+  const cnt = Object.fromEntries(RT_ORDER.map((g) => [g, all.filter((x) => x.rt.r === g).length]));
+  const mx = Math.max(1, ...Object.values(cnt)), ig = all.filter((x) => RT_ORDER.indexOf(x.rt.r) <= 3).length;
+  const bySec = secs.map((sc) => { const v = all.filter((x) => x.s.sector === sc); return [sc, v.reduce((a, x) => a + x.rt.s, 0) / v.length, v.length]; }).sort((a, b) => b[1] - a[1]);
+  const pc = (v) => (v == null ? `<td class="r mut">–</td>` : `<td class="r" style="color:${RT_COL[rtGrade(v)]}">${num(v)}</td>`);
+  root.innerHTML = `<div class="grid g21">
+    <div class="stack">
+      <div class="panel"><h3>Rating Kualitas Saham <span class="fn">${all.length} saham dinilai · rating internal Dumbpamine, bukan peringkat kredit</span></h3><div class="pb">
+        <div class="filters"><button data-rtg="" class="${!st.g ? "on" : ""}">Semua ${all.length}</button>${RT_ORDER.map((g) => `<button data-rtg="${g}" class="${st.g === g ? "on" : ""}" style="${cnt[g] ? "" : "opacity:.45"}"><b style="color:${RT_COL[g]}">${g}</b> ${cnt[g]}</button>`).join("")}
+          <button data-rtig="1" class="${st.ig ? "on" : ""}" title="AAA sampai BBB">Layak investasi (≥ BBB)</button></div>
+        <div class="filters"><select id="rt-sec"><option value="">Semua sektor</option>${secs.map((x) => `<option ${st.sec === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+          <input id="rt-q" value="${esc(st.q)}" placeholder="Cari kode / nama" autocomplete="off" spellcheck="false" style="width:150px">
+          <span class="mut small" style="margin-left:6px">Urut</span>${RT_SORT.map(([k, l]) => `<button data-rts="${k}" class="${st.sort === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="tw" style="max-height:640px;overflow:auto"><table><thead><tr><th>Saham</th><th>Nama</th><th>Rating</th><th class="r">Skor</th>
+          ${Object.keys(RT_PIL).map((k) => `<th class="r" title="${RT_PIL[k]}">${{ neraca: "Neraca", profit: "Profit", growth: "Tumbuh", quality: "Kual. laba", stab: "Stabil", scale: "Skala" }[k]}</th>`).join("")}
+          <th class="r">PER</th><th class="r">PBV</th><th class="r">ROE</th><th class="r">Yield</th><th class="r" title="Selisih harga sekarang ke perkiraan harga wajar (DCF)">vs wajar</th><th></th></tr></thead><tbody>
+          ${rows.slice(0, 400).map((x) => `<tr data-t="${x.s.ticker}" data-rtfa="1" style="cursor:pointer"><td class="tk">${x.s.ticker}</td><td class="small" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.s.name || "")}</td>
+            <td>${rtBadge(x.rt)}</td><td class="r b">${num(x.rt.s)}</td>${Object.keys(RT_PIL).map((k) => pc(x.rt.p[k])).join("")}
+            <td class="r">${xr(x.f.pe)}</td><td class="r">${xr(x.f.pbv, 2)}</td><td class="r">${pr(x.f.roe)}</td><td class="r">${pr(dyield(x.s, x.f))}</td>
+            <td class="r ${cls(x.up)}">${x.up == null ? "–" : (x.up > 0 ? "+" : "") + num(x.up, 0) + "%"}</td>
+            <td class="small down" title="${esc((x.rt.cap || []).join(" · "))}">${x.rt.cap && x.rt.cap.length ? "rem" : ""}${x.rt.fin ? `<span class="mut" title="Bank/keuangan: dinilai dengan ukuran khusus"> keu</span>` : ""}</td></tr>`).join("")}
+          </tbody></table></div>
+        <div class="note">${rows.length} saham sesuai filter. Klik saham untuk rincian rating di tab FA. "rem" = rating dibatasi aturan mutlak (arahkan kursor untuk alasannya). "keu" = bank/keuangan, dinilai tanpa rasio utang & arus kas. Rating menilai <b>kualitas usaha</b>, bukan murah/mahal — kolom "vs wajar" dari tab DCF.</div></div></div>
+    </div>
+    <div class="stack">
+      <div class="panel"><h3>Sebaran Rating</h3><div class="pb">
+        <div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px">
+          <div class="tile"><div class="l">Dinilai</div><div class="v">${all.length}</div></div>
+          <div class="tile"><div class="l">Layak investasi</div><div class="v">${num((ig / all.length) * 100)}%</div><div class="small mut">${ig} saham ≥ BBB</div></div>
+          <div class="tile"><div class="l">Skor median</div><div class="v" style="color:${RT_COL[rtGrade(median(all.map((x) => x.rt.s)))]}">${num(median(all.map((x) => x.rt.s)))}</div></div></div>
+        ${RT_ORDER.map((g) => `<div class="rtdist" data-rtg="${g}" style="cursor:pointer"><b style="color:${RT_COL[g]}">${g}</b><div class="bar"><span style="width:${(cnt[g] / mx) * 100}%;background:${RT_COL[g]}"></span></div><span class="r">${cnt[g]}</span></div>`).join("")}
+      </div></div>
+      ${sum && sum.risk ? `<div class="panel"><h3>Rating vs Risiko 12 Bulan <span class="fn">median, deskriptif</span></h3><div class="pb">
+        <table class="small"><thead><tr><th>Rating</th><th class="r">Saham</th><th class="r">Volatilitas</th><th class="r">Max drawdown</th></tr></thead><tbody>
+        ${RT_ORDER.filter((g) => sum.risk[g] && sum.risk[g].n).map((g) => `<tr><td><b style="color:${RT_COL[g]}">${g}</b></td><td class="r">${sum.risk[g].n}</td><td class="r">${sum.risk[g].vol == null ? "–" : num(sum.risk[g].vol * 100, 0) + "%"}</td><td class="r down">${sum.risk[g].mdd == null ? "–" : pct(sum.risk[g].mdd, 0)}</td></tr>`).join("")}</tbody></table>
+        <div class="note">Cek kewajaran: rating yang lebih tinggi semestinya punya gejolak harga lebih kecil. Ini gambaran 12 bulan terakhir, bukan uji prediksi — data laporan Yahoo baru ±4–5 tahun.</div></div></div>` : ""}
+      <div class="panel"><h3>Rata-rata Skor per Sektor</h3><div class="pb">
+        ${bySec.map(([sc, v, n]) => `<div class="rtdist" data-rtsec="${esc(sc)}" style="cursor:pointer;grid-template-columns:minmax(0,1fr) 90px 110px"><span class="small">${esc(sc)}</span><div class="bar"><span style="width:${v}%;background:${RT_COL[rtGrade(v)]}"></span></div><span class="r small" style="white-space:nowrap">${num(v)} · ${rtGrade(v)} <span class="mut">(${n})</span></span></div>`).join("")}
+      </div></div>
+      <div class="panel"><h3>Cara Hitung</h3><div class="pb small">Skor 0–100 dari 6 pilar: kesehatan neraca 25%, profitabilitas 25%, pertumbuhan (CAGR pendapatan & laba 3–4 th) 15%, kualitas laba 15%, stabilitas 10%, skala & likuiditas 10%. AAA ≥ 85 · AA ≥ 75 · A ≥ 65 · BBB ≥ 55 · BB ≥ 45 · B ≥ 35 · CCC &lt; 35. Rem mutlak: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas &gt; 3x → maks BB, FCF negatif 3 tahun → maks BBB, laporan &lt; 3 tahun → maks A. Rincian lengkap di <b data-view="help" style="cursor:pointer">HELP</b>.
+        <div class="note">Rating internal Dumbpamine untuk riset, bukan peringkat kredit dan bukan rekomendasi beli/jual.</div></div></div>
+    </div></div>`;
+}
+document.addEventListener("click", (e) => {
+  if (S.view !== "rating") return;
+  const g = e.target.closest("[data-rtg]"); if (g) { S.rtF.g = S.rtF.g === g.dataset.rtg && g.dataset.rtg ? "" : g.dataset.rtg; rtRender($("#view")); return; }
+  if (e.target.closest("[data-rtig]")) { S.rtF.ig = !S.rtF.ig; rtRender($("#view")); return; }
+  const so = e.target.closest("[data-rts]"); if (so) { S.rtF.sort = so.dataset.rts; rtRender($("#view")); return; }
+  const sc = e.target.closest("[data-rtsec]"); if (sc) { S.rtF.sec = S.rtF.sec === sc.dataset.rtsec ? "" : sc.dataset.rtsec; rtRender($("#view")); return; }
+  const tr = e.target.closest("[data-rtfa]"); if (tr && tr.dataset.t) { e.stopPropagation(); openDetail(tr.dataset.t, true, "fa"); }
+}, true);
+document.addEventListener("change", (e) => { if (S.view !== "rating") return; if (e.target.id === "rt-sec") { S.rtF.sec = e.target.value; rtRender($("#view")); } });
+document.addEventListener("keydown", (e) => { if (S.view === "rating" && e.target.id === "rt-q" && e.key === "Enter") { S.rtF.q = e.target.value; rtRender($("#view")); } });
+/* ================= F3 PORT · simulasi portofolio & risiko ================= */
 const pfCfg = () => Object.assign({ items: [], equity: 100000000, win: 3, rf: 5 }, store.get("pf2", {}));
 const pfSet = (c) => store.set("pf2", c);
 function pfAdd(t) {          // saham baru: ambil sisa porsi; kalau sudah 100%, porsi lama diperkecil proporsional
@@ -761,9 +830,10 @@ function vHelp(root) {
   root.innerHTML = `<div class="grid g2 help">
   <div class="panel"><h3>Isi Terminal</h3><div class="pb">
     <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen.</p>
-    <h4>F2 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
-    <h4>F3 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
-    <h4>F4 · MAKRO — Suku bunga & tekanan politik</h4><p>BI Rate, Fed funds, selisihnya, inflasi vs sasaran (BIS); arah BI Rate 3 bulan dari 5 pendorong (inflasi, rupiah, arah Fed, selisih BI−Fed, arah BI) yang diuji mundur sejak 2008; proyeksi OECD & ekspektasi pasar untuk Fed; indeks tekanan politik & pasar 0–100 (rupiah, saham Indonesia vs pasar berkembang, volatilitas IHSG, nada & ketidakpastian berita politik).</p>
+    <h4>F2 · RATING — Rating kualitas saham</h4><p>Semua saham yang punya laporan keuangan, diberi Rating Kualitas Dumbpamine AAA–CCC; filter per rating, sektor & "layak investasi", urut per pilar, sebaran rating, rating vs risiko 12 bulan, rata-rata per sektor. Klik saham untuk rinciannya di tab FA.</p>
+    <h4>F3 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
+    <h4>F4 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
+    <h4>F5 · MAKRO — Suku bunga & tekanan politik</h4><p>BI Rate, Fed funds, selisihnya, inflasi vs sasaran (BIS); arah BI Rate 3 bulan dari 5 pendorong (inflasi, rupiah, arah Fed, selisih BI−Fed, arah BI) yang diuji mundur sejak 2008; proyeksi OECD & ekspektasi pasar untuk Fed; indeks tekanan politik & pasar 0–100 (rupiah, saham Indonesia vs pasar berkembang, volatilitas IHSG, nada & ketidakpastian berita politik).</p>
     <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
     <h4>Rating Kualitas Dumbpamine (AAA–CCC)</h4><p>Rating internal kualitas fundamental, <b>bukan peringkat kredit</b> dan bukan rekomendasi. Skor 0–100 dari 6 pilar: kesehatan neraca 25% (utang/ekuitas, utang bersih/EBITDA, current ratio, ekuitas/aset), profitabilitas 25% (ROE, ROA, margin), pertumbuhan 15% (CAGR pendapatan & laba 3–4 tahun, dibatasi ±30%/th), kualitas laba 15% (arus kas vs laba, FCF positif, akrual), stabilitas 10%, skala & likuiditas 10%. Bank/keuangan memakai ekuitas/aset & profitabilitas berbobot lebih besar. Rem: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas &gt; 3 → maks BB, FCF negatif 3 tahun → maks BBB, data &lt; 3 tahun → maks A.</p>
     <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
@@ -778,8 +848,8 @@ function vHelp(root) {
     <div class="panel"><h3>Sumber Data & Update</h3><div class="pb"><dl class="kv">${Object.entries(d.meta.sources).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}
       ${d.meta.universe ? `<dt>Universe</dt><dd>${d.meta.universe.total} saham BEI · ${d.meta.universe.liquid} likuid (dinilai model)</dd><dt>Refresh harga</dt><dd>${esc(d.meta.universe.refresh || "")}</dd>` : ""}<dt>Dibuat</dt><dd>${esc(d.meta.generated_at)}</dd><dt>Versi</dt><dd>${esc(d.meta.version)}</dd><dt>Chart</dt><dd><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></dd></dl>
       <p class="note">Update otomatis via GitHub Actions tiap ±30 menit saat jam bursa + final setelah penutupan. Halaman mengecek data baru tiap 5 menit.</p></div></div>
-    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 · F2 · F3 · F4 · F5</dt><dd>Pasar · Portofolio · Narasi · Makro · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
-      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
+    <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 – F6</dt><dd>Pasar · Rating · Portofolio · Narasi · Makro · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
+      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>RATING · PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
       <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio & jurnal disimpan di browser ini saja.</p></div></div>
     <div class="callout red">Bukan rekomendasi investasi. Model kuantitatif bisa salah, terutama saat rezim berubah, saham digoreng, atau ada aksi korporasi. Selalu cek ulang sebelum order dan pakai manajemen risiko.</div>
   </div></div>`;
@@ -2280,7 +2350,7 @@ function runCmd(raw) {
   const alias = { UPD: "upd", UPDATE: "upd", CHANGELOG: "upd", RIWAYAT: "upd", VERSI: "upd", TRK: "trk", TRACK: "trk", PAPER: "trk", EVTS: "evts", KALENDER: "evts", CACS: "evts", DVD: "evts",
     JRNL: "jrnl", JURNAL: "jrnl", TRADE: "jrnl", TRADES: "jrnl", MAP: "map", IMAP: "map", HEATMAP: "map", MKT: "mkt", PASAR: "mkt", PORT: "porto", PORTO: "porto", RISK: "porto", RISIKO: "porto",
     NEWS: "news", BERITA: "news", SENT: "news", SENTIMEN: "news", NARASI: "news", HELP: "help", METODE: "help", BANTUAN: "help",
-    MAKRO: "makro", MACRO: "makro", POLITIK: "makro", RATE: "makro", BIRATE: "makro", SUKU: "makro", ECO: "makro" };
+    RATING: "rating", RT: "rating", PERINGKAT: "rating", MAKRO: "makro", MACRO: "makro", POLITIK: "makro", RATE: "makro", BIRATE: "makro", SUKU: "makro", ECO: "makro" };
   const gone = ["FLOW", "SIG", "SIGNAL", "SINYAL", "BT", "BTEST", "BACKTEST", "W", "WATCH", "WL", "ALRT", "ALERT", "EQS", "SCREEN", "SCREENER", "SCR", "LP", "PANEL", "PAD", "LAUNCHPAD", "COMP", "CORR", "BANDING", "SEKTOR", "SECT", "PELUANG", "PROB", "FEAR"];
   if (gone.includes(a)) { toast(`Fungsi ${a} sudah dihapus. Money flow ada di halaman tiap saham (ketik kodenya, mis. BBCA).`); return; }
   if (alias[a] && !VIEWS.some((x) => x[0] === alias[a])) { toast("Fungsi " + a + " belum tersedia"); return; }
