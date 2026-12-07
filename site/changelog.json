@@ -2,6 +2,18 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.36",
+   "d": "2026-12-07",
+   "t": "Identitas Dumbpamine diperkuat (logo final Viewfinder)",
+   "k": "fitur",
+   "x": [
+    "Warna brand Dumbpamine di seluruh bingkai: merah #FF0B0B untuk aksen, panel #0A0A0A, garis #1E1E1E, teks wordmark #F2F2F2 (warna data naik/turun tetap)",
+    "Layar pembuka dengan logo Viewfinder yang menyala bergantian saat memuat data",
+    "Logo, favicon & ikon aplikasi mengikuti logo final (sel mati #1E1E1E); tanda air DUMBPAMINE samar di semua chart",
+    "Kartu pratinjau tautan (WhatsApp, X, LinkedIn) bermerek Dumbpamine; footer & HELP memuat identitas perusahaan"
+   ]
+  },
+  {
    "v": "0.35",
    "d": "2026-12-07",
    "t": "Tab F2 RATING: rating kualitas semua saham",

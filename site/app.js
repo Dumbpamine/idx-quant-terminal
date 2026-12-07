@@ -14,7 +14,7 @@ const VIEWS = [
   ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
 const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
-const COL = { up: "#2ebd6b", down: "#f0474f", s1: "#cf7d0e", s2: "#2e8fd0", s3: "#d0559a", grid: "#141414", text: "#8c8c8c", line: "#222" };
+const COL = { up: "#2ebd6b", down: "#f0474f", s1: "#cf7d0e", s2: "#2e8fd0", s3: "#d0559a", grid: "#151515", text: "#8c8c8c", line: "#1E1E1E", brand: "#FF0B0B" };
 const SIGCLS = { "STRONG BUY": "SB", BUY: "BUY", HOLD: "HOLD", REDUCE: "REDUCE", EXIT: "EXIT", AVOID: "AVOID" };
 const SIGRANK = { "STRONG BUY": 0, BUY: 1, HOLD: 2, REDUCE: 3, EXIT: 4, AVOID: 5 };
 const $ = (s, r = document) => r.querySelector(s);
@@ -63,6 +63,7 @@ async function load(first) {
       const r = await fetch("data/latest.json?ts=" + Date.now(), { cache: "no-store" });
       d = await r.json();
     } catch (e) {
+      bootDone();
       if (first) $("#view").innerHTML = `<div class="callout red">Gagal memuat data: ${esc(e.message)}. Jalankan <code>python -m engine.run</code> terlebih dahulu.</div>`;
       return;
     }
@@ -70,11 +71,12 @@ async function load(first) {
       S.locked = true;
       const env = d;
       d = await tryStoredKey(env);
-      if (!d) { showLogin(env); return; }
+      if (!d) { bootDone(); showLogin(env); return; }
     }
   }
   applyData(d, first);
 }
+function bootDone() { const b = document.getElementById("boot"); if (b && !b.classList.contains("out")) { b.classList.add("out"); setTimeout(() => b.remove(), 450); } }
 function applyData(d, first) {
   const changed = !S.d || S.d.meta.generated_at !== d.meta.generated_at;
   S.d = d;
@@ -83,6 +85,7 @@ function applyData(d, first) {
     jrAlerts();
     renderChrome();
     route();
+    bootDone();
     if (!first) toast("Data diperbarui " + d.meta.generated_at.slice(11, 16) + " WIB");
   }
 }
@@ -222,7 +225,8 @@ function disposeCharts(arr) { while (arr.length) { try { arr.pop().remove(); } c
 function mkChart(el, arr, opts = {}) {
   const c = LWC.createChart(el, Object.assign({
     autoSize: true,
-    layout: { background: { type: "solid", color: "#070707" }, textColor: COL.text, fontFamily: "IBM Plex Mono, monospace", fontSize: 11 },
+    layout: { background: { type: "solid", color: "#0A0A0A" }, textColor: COL.text, fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
+    watermark: { visible: true, text: "DUMBPAMINE", color: "rgba(242,242,242,0.035)", fontSize: 30, fontFamily: "JetBrains Mono, monospace", fontStyle: "bold", horzAlign: "center", vertAlign: "center" },
     grid: { vertLines: { color: COL.grid }, horzLines: { color: COL.grid } },
     rightPriceScale: { borderColor: COL.line },
     timeScale: { borderColor: COL.line, rightOffset: 3 },
@@ -829,6 +833,8 @@ function vHelp(root) {
   const d = S.d, r = d.rules;
   root.innerHTML = `<div class="grid g2 help">
   <div class="panel"><h3>Isi Terminal</h3><div class="pb">
+    <div class="about"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#1E1E1E"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg>
+      <div><b>DUMBPAMINE · IDX TERMINAL</b><div class="mut small">Terminal saham BEI dari Dumbpamine, satu keluarga dengan <a href="https://dumbpamine.github.io/Macro-Terminal/">Macro Terminal</a> (makro global & lintas aset).</div></div></div>
     <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen.</p>
     <h4>F2 · RATING — Rating kualitas saham</h4><p>Semua saham yang punya laporan keuangan, diberi Rating Kualitas Dumbpamine AAA–CCC; filter per rating, sektor & "layak investasi", urut per pilar, sebaran rating, rating vs risiko 12 bulan, rata-rata per sektor. Klik saham untuk rinciannya di tab FA.</p>
     <h4>F3 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
