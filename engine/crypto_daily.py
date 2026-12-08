@@ -1,4 +1,4 @@
-"""Mesin harian Crypto Flow Terminal (GitHub Actions, tiap 07:05 WIB = 00:05 UTC).
+"""Mesin harian Dumbpamine Crypto Terminal (GitHub Actions, tiap 07:05 WIB = 00:05 UTC).
 
 Yang dikerjakan, semuanya dari data publik tanpa API key, hanya pustaka standar Python:
   1. track.json  - catatan sinyal harian yang tidak pernah ditulis ulang (forward test jujur):
@@ -32,7 +32,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-UA = {"User-Agent": "Mozilla/5.0 (crypto-flow-terminal daily engine)"}
+UA = {"User-Agent": "Mozilla/5.0 (dumbpamine-crypto-terminal daily engine)"}
 DAY = 86_400_000
 UNIV = ("BTC ETH BNB XRP ADA LTC TRX LINK DOGE XLM BCH ETC NEO IOTA VET EOS ATOM ALGO DOT SOL AVAX UNI NEAR FIL "
         "ZEC ICX ONT QTUM DASH XMR MATIC SAND MANA AAVE HBAR THETA").split()
