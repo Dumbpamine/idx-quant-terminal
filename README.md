@@ -281,6 +281,13 @@ Arah baru: investor jangka panjang, lebih sedikit layar. Menu (v0.35): **F1 MKT 
 
 Tab **CAPM** di halaman saham (`BBCA CAPM`), dihitung di browser dari histori harga ±5 tahun (`site/data/px/`): beta OLS return berlebih saham vs IHSG (mingguan atau harian, 1/2/3/5 tahun) dengan galat baku & t, beta disesuaikan Blume (0,67β + 0,33), beta sisi turun/naik, R², alfa Jensen per tahun + t, volatilitas sistematis vs khusus, Treynor. Biaya ekuitas = rf + β_adj × premi risiko; bawaan rf = BI Rate (dari F5 MAKRO) dan premi risiko ekuitas Indonesia 6,69% (Damodaran, Januari 2026), keduanya bisa diubah. WACC indikatif = bobot ekuitas (kapitalisasi) × biaya ekuitas + bobot utang × (rf + spread) × (1 − 22%). Tombol "Pakai di DCF" mengisi biaya ekuitas & WACC tab DCF untuk saham itu saja (disimpan di browser). Saham dengan nilai transaksi < Rp1 M/hari diberi peringatan: beta dari harga yang jarang bergerak cenderung terlalu rendah.
 
+## Grafik 3D kuant (v0.38, Des 2026)
+
+Tiga grafik 3D (Plotly gl3d 4.3.1, MIT, di `site/vendor/` dan baru diunduh saat pertama dibutuhkan):
+- **F2 RATING · Peta Saham 3D** — sumbu bisa dipilih dari skor pilar rating, skor total, beta/volatilitas/return/max drawdown 12 bulan (dihitung mesin, `stocks[].rk`), ROE, PBV, PER, dan selisih ke harga wajar. Preset: Kualitas, Risiko & imbal hasil, Kualitas vs harga, Skor vs kejatuhan. Mengikuti filter tabel; sumbu dipangkas di persentil 1–99.
+- **F3 PORT · Ruang Portofolio 3D** — Monte Carlo ±600–2.500 kombinasi porsi acak (selalu 100% saham) dari return harian yang sama dengan simulasi portofolio: volatilitas × CAGR × max drawdown, warna = Sharpe. Ditandai: portofolio kamu, Sharpe tertinggi, Calmar tertinggi, volatilitas terendah, plus tombol "Pakai". Titik terbaik dipilih in-sample, jadi cenderung terlalu optimistis.
+- **Tab DCF · Permukaan harga wajar** — harga wajar DCF untuk WACC ±4% × pertumbuhan 5 tahun ±6% (terminal tetap), bidang harga sekarang dan garis potongnya.
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.

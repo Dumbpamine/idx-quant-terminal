@@ -27,7 +27,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.37.0"
+VERSION = "0.38.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -411,6 +411,29 @@ def main(argv=None):
     for s_ in stocks:
         if s_["ticker"] in RT:
             s_["rt"] = {"r": RT[s_["ticker"]]["r"], "s": RT[s_["ticker"]]["s"]}
+    try:     # metrik risiko 12 bulan per saham (peta 3D di F2): beta vs IHSG, volatilitas, return, max drawdown
+        c253 = F["c"].iloc[-253:]
+        rr = c253.pct_change(fill_method=None).iloc[1:]
+        ir = reg["ihsg"].reindex(c253.index).ffill().pct_change(fill_method=None).iloc[1:]
+        iv, nok = ir.var(), rr.notna().sum()
+        rk_b = rr.apply(lambda col: col.cov(ir) / iv if iv > 0 else np.nan)
+        rk_v = rr.std() * np.sqrt(252)
+        first = c253.apply(lambda col: col.dropna().iloc[0] if col.notna().any() else np.nan)
+        rk_r = c253.ffill().iloc[-1] / first - 1
+        cw = c253.iloc[1:].ffill()
+        rk_dd = (cw / cw.cummax() - 1).min()
+        nrk = 0
+        for s_ in stocks:
+            t = s_["ticker"]
+            if t not in rr.columns or nok.get(t, 0) < 120:
+                continue
+            vals = (rk_b.get(t), rk_v.get(t), rk_r.get(t), rk_dd.get(t))
+            if all(v is not None and np.isfinite(v) for v in vals):
+                s_["rk"] = {"b": round(float(vals[0]), 2), "v": round(float(vals[1]), 3), "r": round(float(vals[2]), 3), "dd": round(float(vals[3]), 3)}
+                nrk += 1
+        log.info("Metrik risiko 12 bln (beta/vol/return/DD): %d saham", nrk)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Metrik risiko 12 bln dilewati: %s", e)
     fund = {t: {**q, "rt": RT.get(t)} for t, q in fund.items()}        # salinan: cache fundamental tidak ikut berubah
     fund_out = {"source": "SIMULASI" if args.demo else "Yahoo Finance", "n": len(fund), "items": fund, "rating": rsum}
     if inline:

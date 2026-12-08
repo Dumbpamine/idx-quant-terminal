@@ -434,3 +434,12 @@ footer .ft-brand{color:var(--wm);font-weight:700;letter-spacing:2px}
 .boot-sub span{color:var(--brand);animation:blink 1s steps(1) infinite}
 .boot-msg{color:var(--dim);font-size:11px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){#boot .vf rect:not(.d){animation:none;fill:#FF0B0B}}
+/* ---- grafik 3D (Plotly gl3d) ---- */
+.p3d{height:540px;position:relative;border:1px solid var(--line,#1E1E1E);background:#0A0A0A;margin-top:6px}
+.p3d.sm{height:420px}
+.p3d.empty{height:auto;border:0;background:transparent}
+.p3d .modebar{background:transparent!important}
+.p3d .modebar-btn path{fill:#6a6a6a!important}
+.p3d .modebar-btn:hover path,.p3d .modebar-btn.active path{fill:var(--brand,#FF0B0B)!important}
+.p3sel select{max-width:210px}
+@media (max-width:820px){.p3d{height:420px}.p3d.sm{height:340px}.p3sel select{max-width:30vw}}

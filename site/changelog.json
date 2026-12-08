@@ -2,6 +2,19 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.38",
+   "d": "2026-12-08",
+   "t": "Grafik 3D kuant",
+   "k": "fitur",
+   "x": [
+    "F2 RATING: Peta Saham 3D — tiap saham satu titik, sumbu bisa dipilih (skor pilar, beta, volatilitas, return & drawdown 12 bln, ROE, PBV, PER, selisih ke harga wajar), warna = rating, besar = kapitalisasi; klik titik membuka rincian saham",
+    "F3 PORT: Ruang Portofolio 3D — simulasi Monte Carlo ±2.500 kombinasi porsi (volatilitas × CAGR × max drawdown, warna = Sharpe) dengan titik Sharpe & Calmar tertinggi, volatilitas terendah, dan tombol 'Pakai' untuk menerapkan porsinya",
+    "Tab DCF: permukaan harga wajar 3D (WACC × pertumbuhan 5 tahun) dengan bidang harga sekarang — garis potongnya = asumsi yang membuat harga sekarang wajar",
+    "Mesin: metrik risiko 12 bulan per saham (beta vs IHSG, volatilitas, return, max drawdown)",
+    "Pustaka 3D (Plotly, ±1,7 MB) baru diunduh saat grafik 3D pertama dibuka; perangkat tanpa WebGL mendapat pesan, bukan layar kosong"
+   ]
+  },
+  {
    "v": "0.37",
    "d": "2026-12-08",
    "t": "Tab CAPM di tiap saham",
