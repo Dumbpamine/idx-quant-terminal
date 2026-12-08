@@ -1368,7 +1368,7 @@ function renderLive(){ renderHead(); if(S.view==='arus'){ renderCoins(); renderD
 function renderDailyDeps(){ if(S.view==='strategi'){ renderSignals(); renderBacktest(); renderParam(); } else if(S.view==='ringkasan'){ renderHero(); renderSigBox(); } else if(S.view==='arus') renderCoins(); else if(S.view==='meme') renderMemeTable(); }
 function setView(v){ if(!VIEWS.includes(v)) v='ringkasan'; S.view=v; for(const x of VIEWS) $('v-'+x).classList.toggle('on',x===v);
   for(const x of VIEWS) if(x!==v) clear3($('v-'+x));   /* lepas konteks WebGL tab lain */
-  S.btKey=''; S.pfKey='';
+  S.btKey=''; S.pfKey=''; S.keys={};                    /* grafik yang dilepas digambar ulang saat tabnya dibuka lagi */
   if(location.hash!=='#'+v){ try{ history.replaceState(null,'','#'+v); }catch(e){} } keep(); render();
   if(v==='meme'&&(!S.dex||S.dex.net!==S.gnet||S.dex.dur!==S.gdur||Date.now()-S.dex.at>120e3)) loadDex(); }
 
