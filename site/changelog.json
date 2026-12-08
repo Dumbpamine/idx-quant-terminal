@@ -2,6 +2,19 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.37",
+   "d": "2026-12-08",
+   "t": "Tab CAPM di tiap saham",
+   "k": "fitur",
+   "x": [
+    "Beta vs IHSG (mingguan/harian, 1–5 tahun) dengan galat baku & t, beta disesuaikan Blume, beta saat pasar turun/naik, R²",
+    "Biaya ekuitas CAPM = rf + β × premi risiko (bawaan: BI Rate & premi risiko Indonesia 6,69% dari Damodaran Jan 2026, bisa diubah)",
+    "Alfa Jensen per tahun + uji signifikansi, risiko sistematis vs khusus perusahaan, Treynor, grafik regresi",
+    "WACC indikatif dari struktur modal; tombol 'Pakai di DCF' mengisi biaya ekuitas & WACC tab DCF untuk saham itu saja",
+    "Perintah: BBCA CAPM (juga BETA / WACC)"
+   ]
+  },
+  {
    "v": "0.36",
    "d": "2026-12-07",
    "t": "Identitas Dumbpamine diperkuat (logo final Viewfinder)",

@@ -13,7 +13,7 @@ const VIEWS = [
   ["makro", "F5", "MAKRO", "Suku bunga & tekanan politik"], ["map", "F6", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
   ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
-const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["qm", "QM", "Quantitative modeling"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
+const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["capm", "CAPM", "Beta & biaya ekuitas"], ["qm", "QM", "Model kuant"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
 const COL = { up: "#2ebd6b", down: "#f0474f", s1: "#cf7d0e", s2: "#2e8fd0", s3: "#d0559a", grid: "#151515", text: "#8c8c8c", line: "#1E1E1E", brand: "#FF0B0B" };
 const SIGCLS = { "STRONG BUY": "SB", BUY: "BUY", HOLD: "HOLD", REDUCE: "REDUCE", EXIT: "EXIT", AVOID: "AVOID" };
 const SIGRANK = { "STRONG BUY": 0, BUY: 1, HOLD: 2, REDUCE: 3, EXIT: 4, AVOID: 5 };
@@ -367,6 +367,138 @@ function portDefaults() {
   return { equity: p.equity, risk: p.risk_per_trade * 100, maxpos: p.max_positions, maxw: p.max_weight * 100, maxsec: p.max_sector * 100,
     feeb: S.d.rules.fee_buy * 100, regime: true, entry: "last", buyFactor: 75, dd: 0 };
 }
+/* ================= CAPM per saham: beta, biaya ekuitas, alfa Jensen, WACC indikatif ================= */
+const CAPM_ERP = 6.69;          // premi risiko ekuitas Indonesia, Damodaran (Januari 2026)
+const capmCfg = () => Object.assign({ rf: null, erp: CAPM_ERP, win: 2, freq: "w", spread: 2.0 }, store.get("capm", {}));
+function toWeekly(dates, a) {     // penutupan terakhir tiap minggu (Senin–Minggu)
+  const d = [], v = []; let key = null;
+  for (let i = 0; i < dates.length; i++) {
+    if (a[i] == null) continue;
+    const k = Math.floor((Date.parse(dates[i] + "T00:00:00Z") / 864e5 + 3) / 7);
+    if (k !== key) { d.push(dates[i]); v.push(a[i]); key = k; } else { d[d.length - 1] = dates[i]; v[v.length - 1] = a[i]; }
+  }
+  return { d, v };
+}
+function ols(x, y) {
+  const n = x.length, mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n;
+  let sxx = 0, sxy = 0, syy = 0; for (let i = 0; i < n; i++) { const dx = x[i] - mx, dy = y[i] - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; }
+  const b = sxy / sxx, a = my - b * mx, s2 = Math.max(0, (syy - b * sxy) / (n - 2));
+  return { n, a, b, r2: syy > 0 ? (b * sxy) / syy : 0, seb: Math.sqrt(s2 / sxx), sea: Math.sqrt(s2 * (1 / n + (mx * mx) / sxx)), sres: Math.sqrt(s2), mx, my, sdx: Math.sqrt(sxx / (n - 1)), sdy: Math.sqrt(syy / (n - 1)) };
+}
+function capmCalc(px, ix, years, freq, rf) {     // px & ix: closes sejajar ix.d
+  const D = ix.d.length, f0 = px.findIndex((v) => v != null);
+  if (f0 < 0) return null;
+  let last = null; const c = px.map((v, i) => (i < f0 ? null : v != null ? (last = v) : last));
+  let lm = null; const m = ix.ihsg.map((v) => (v != null ? (lm = v) : lm));
+  const nd = Math.min(D - f0, Math.round(years * 252) + 1), i0 = D - nd;
+  const dts = ix.d.slice(i0), cs = c.slice(i0), ms = m.slice(i0);
+  const ser = freq === "w" ? [toWeekly(dts, cs), toWeekly(dts, ms)] : [{ d: dts, v: cs }, { d: dts, v: ms }];
+  const ppy = freq === "w" ? 52 : 252, rfp = rf / ppy;
+  const ri = [], rm = [];
+  for (let k = 1; k < ser[0].v.length; k++) { const a = ser[0].v[k - 1], b = ser[0].v[k], p = ser[1].v[k - 1], q = ser[1].v[k]; if (a > 0 && b > 0 && p > 0 && q > 0) { ri.push(b / a - 1); rm.push(q / p - 1); } }
+  if (ri.length < (freq === "w" ? 40 : 120)) return null;
+  const xi = ri.map((v) => v - rfp), xm = rm.map((v) => v - rfp), R = ols(xm, xi);
+  const dn = xm.map((v, k) => [v, xi[k]]).filter(([v]) => v < 0), up = xm.map((v, k) => [v, xi[k]]).filter(([v]) => v > 0);
+  const yrs = (Date.parse(dts[dts.length - 1]) - Date.parse(dts[0])) / (365.25 * 864e5);
+  const cg = (a) => Math.pow(a[a.length - 1] / a[0], 1 / yrs) - 1;
+  return { ...R, ppy, yrs, xi, xm, start: dts[0], end: dts[dts.length - 1], badj: 0.67 * R.b + 0.33,
+    bdn: dn.length > 10 ? ols(dn.map((x) => x[0]), dn.map((x) => x[1])).b : null, bup: up.length > 10 ? ols(up.map((x) => x[0]), up.map((x) => x[1])).b : null,
+    alpha: R.a * ppy, talpha: R.sea > 0 ? R.a / R.sea : null, tb: R.seb > 0 ? R.b / R.seb : null,
+    vol: R.sdy * Math.sqrt(ppy), volm: R.sdx * Math.sqrt(ppy), volsys: Math.abs(R.b) * R.sdx * Math.sqrt(ppy), volid: R.sres * Math.sqrt(ppy),
+    cagr: cg(cs.filter((v) => v != null)), cagrm: cg(ms.filter((v) => v != null)) };
+}
+async function tabCapm(s) {
+  const cfg = capmCfg();
+  let ix, P, M = null;
+  try { [ix, P] = await Promise.all([pxGet("_ix"), pxGet(s.ticker)]); } catch (e) { return `<div class="callout red">Histori harga ${s.ticker} belum tersedia (${esc(e.message)}).</div>`; }
+  try { M = await makroLoad(); } catch { M = null; }
+  const biRate = M && M.rates && M.rates.bi ? M.rates.bi.now : null;
+  const rfPct = cfg.rf ?? biRate ?? 6.0, rf = rfPct / 100, erp = cfg.erp / 100;
+  const C = capmCalc(P.c, ix, cfg.win, cfg.freq, rf);
+  if (!C) return `<div class="callout">Data harga ${s.ticker} terlalu pendek untuk periode ${cfg.win} tahun. Coba periode lebih pendek.</div>${capmForm(cfg, rfPct, biRate)}`;
+  const req = rf + C.badj * erp, reqRaw = rf + C.b * erp;
+  const rows = [1, 2, 3, 5].map((y) => [y, capmCalc(P.c, ix, y, cfg.freq, rf)]);
+  const f = ((await loadFund()).items || {})[s.ticker], fx = f ? fxOf(f.cur) : null;
+  const E = f && f.mcap > 0 ? f.mcap : null, Dt = f && f.debt != null && fx ? f.debt * fx : null;
+  const kd = rf + cfg.spread / 100, wE = E && Dt != null ? E / (E + Dt) : null, wacc = wE != null ? wE * req + (1 - wE) * kd * (1 - 0.22) : null;
+  const ov = { coe: (store.get("valcoe", {}) || {})[s.ticker], w: (store.get("valw", {}) || {})[s.ticker] };
+  const thin = s.flow && s.flow.avg_val20 != null && s.flow.avg_val20 < 1;     // < Rp1 M/hari
+  const sig = (t) => (t == null ? "" : Math.abs(t) >= 2 ? `<span class="up">signifikan</span>` : `<span class="mut">tidak signifikan</span>`);
+  const T = (l, v, cl = "", sub = "") => `<div class="tile"><div class="l">${l}</div><div class="v ${cl}">${v}</div>${sub ? `<div class="small mut">${sub}</div>` : ""}</div>`;
+  S.capm = { t: s.ticker, req, wacc };
+  return `<div class="grid g21"><div class="stack">
+    <div class="panel"><h3>CAPM · Imbal Hasil yang Dituntut <span class="fn">${esc(C.start)} – ${esc(C.end)} · ${C.n} data ${cfg.freq === "w" ? "mingguan" : "harian"} vs IHSG</span></h3><div class="pb">
+      <div class="tiles" style="grid-template-columns:repeat(4,1fr)">
+        ${T("Beta", num(C.b, 2), "", `±${num(C.seb, 2)} · t ${num(C.tb, 1)}`)}
+        ${T("Beta disesuaikan", num(C.badj, 2), "", "Blume: 0,67β + 0,33")}
+        ${T("Biaya ekuitas (CAPM)", pct(req, 2).replace("+", ""), "amb", `pakai beta mentah: ${pct(reqRaw, 2).replace("+", "")}`)}
+        ${T("Alfa Jensen / th", pct(C.alpha, 1), cls(C.alpha), `t ${num(C.talpha, 1)} · ${sig(C.talpha)}`)}
+      </div>
+      <div class="callout" style="margin-top:8px">E(R) = rf ${num(rfPct, 2)}% + β ${num(C.badj, 2)} × premi risiko ${num(cfg.erp, 2)}% = <b>${num(req * 100, 2)}%</b> per tahun. Artinya investor wajar menuntut imbal hasil ±${num(req * 100, 1)}%/th dari ${s.ticker} karena risiko pasarnya; di bawah itu, harga dianggap terlalu mahal untuk risikonya.</div>
+      ${capmForm(cfg, rfPct, biRate)}
+      ${thin ? `<div class="callout red" style="margin-top:6px">Saham ini jarang diperdagangkan (nilai transaksi &lt; Rp1 M/hari). Beta dari harga cenderung terlalu rendah karena harga tidak bergerak setiap hari — anggap biaya ekuitasnya batas bawah.</div>` : ""}
+    </div></div>
+    <div class="panel"><h3>Regresi Return ${s.ticker} vs IHSG <span class="fn">kelebihan return di atas rf · kemiringan garis = beta</span></h3><div class="pb">${capmScatter(C)}
+      <div class="note">R² ${num(C.r2 * 100)}%: porsi naik-turun ${s.ticker} yang dijelaskan pergerakan pasar. Sisanya (${num((1 - C.r2) * 100)}%) risiko khusus perusahaan yang bisa dikurangi dengan diversifikasi.</div></div></div>
+  </div><div class="stack">
+    <div class="panel"><h3>Beta per Periode</h3><div class="pb"><table class="small"><thead><tr><th>Periode</th><th class="r">Beta</th><th class="r">Beta adj.</th><th class="r">R²</th><th class="r">Biaya ekuitas</th><th class="r">Alfa/th</th></tr></thead><tbody>
+      ${rows.map(([y, r]) => r ? `<tr class="${y === cfg.win ? "hl" : ""}"><td>${y} th</td><td class="r">${num(r.b, 2)}</td><td class="r">${num(r.badj, 2)}</td><td class="r">${num(r.r2 * 100)}%</td><td class="r">${num((rf + r.badj * erp) * 100, 1)}%</td><td class="r ${cls(r.alpha)}">${pct(r.alpha, 1)}</td></tr>` : `<tr><td>${y} th</td><td class="r mut" colspan="5">data kurang</td></tr>`).join("")}</tbody></table>
+      <div class="note">Beta yang berubah-ubah antarperiode berarti risiko pasarnya tidak stabil; pakai dengan hati-hati.</div></div></div>
+    <div class="panel"><h3>Risiko</h3><div class="pb"><dl class="kv small">
+      <dt>Volatilitas total / th</dt><dd>${num(C.vol * 100, 1)}% <span class="mut">(IHSG ${num(C.volm * 100, 1)}%)</span></dd>
+      <dt>Risiko pasar (sistematis)</dt><dd>${num(C.volsys * 100, 1)}%</dd><dt>Risiko khusus perusahaan</dt><dd>${num(C.volid * 100, 1)}%</dd>
+      <dt>Beta saat IHSG turun / naik</dt><dd>${num(C.bdn, 2)} / ${num(C.bup, 2)}</dd>
+      <dt>Korelasi dengan IHSG</dt><dd>${num(Math.sign(C.b) * Math.sqrt(C.r2), 2)}</dd>
+      <dt>CAGR ${s.ticker} / IHSG</dt><dd><span class="${cls(C.cagr)}">${pct(C.cagr, 1)}</span> / <span class="${cls(C.cagrm)}">${pct(C.cagrm, 1)}</span></dd>
+      <dt>Treynor ratio</dt><dd>${C.b > 0.05 ? num((C.cagr - rf) / C.b, 3) : "–"}</dd></dl>
+      <div class="note">Beta turun &gt; beta naik = ikut jatuh lebih dalam saat pasar turun daripada ikut naik saat pasar naik.</div></div></div>
+    <div class="panel"><h3>WACC Indikatif & DCF</h3><div class="pb">
+      ${wacc != null ? `<dl class="kv small"><dt>Ekuitas (kapitalisasi)</dt><dd>${big(E)} · ${num(wE * 100)}%</dd><dt>Utang</dt><dd>${big(Dt)} · ${num((1 - wE) * 100)}%</dd>
+        <dt>Biaya utang sebelum pajak</dt><dd>${num(kd * 100, 2)}% <span class="mut">(rf + ${num(cfg.spread, 1)}%)</span></dd><dt>Pajak</dt><dd>22%</dd><dt><b>WACC</b></dt><dd><b>${num(wacc * 100, 2)}%</b></dd></dl>` : `<span class="mut">Struktur modal ${s.ticker} tidak lengkap; hanya biaya ekuitas yang bisa dipakai.</span>`}
+      <div class="filters" style="margin-top:8px"><button class="btn" data-capmuse="1">Pakai di DCF ${s.ticker}</button>${ov.coe != null || ov.w != null ? `<button data-capmclr="1">Lepas dari DCF</button><span class="small up">· DCF ${s.ticker} sedang memakai angka CAPM</span>` : ""}</div>
+      <div class="note">Mengisi biaya ekuitas${wacc != null ? " & WACC" : ""} di tab DCF untuk saham ini saja. Bank & keuangan: DCF memakai biaya ekuitas (residual income, PBV-ROE).</div></div></div>
+    <div class="panel"><h3>Catatan</h3><div class="pb small">CAPM mengukur risiko dari pergerakan harga masa lalu terhadap IHSG. Premi risiko ${num(CAPM_ERP, 2)}% dari Damodaran (Januari 2026, Indonesia: premi pasar matang + premi risiko negara). Suku bunga bebas risiko bawaan = BI Rate${biRate != null ? ` (${num(biRate, 2)}%)` : ""}; praktik valuasi umumnya memakai imbal hasil SUN 10 tahun — ubah di atas bila perlu.</div></div>
+  </div></div>`;
+}
+function capmForm(cfg, rfPct, biRate) {
+  return `<div class="filters" style="margin-top:8px"><span class="mut small">rf</span><input id="cp-rf" value="${num(rfPct, 2)}" style="width:56px" inputmode="decimal"><span class="mut small">%${cfg.rf == null && biRate != null ? " (BI Rate)" : ""}</span>
+    <span class="mut small" style="margin-left:6px">Premi risiko</span><input id="cp-erp" value="${num(cfg.erp, 2)}" style="width:56px" inputmode="decimal"><span class="mut small">%</span>
+    <span class="mut small" style="margin-left:6px">Spread utang</span><input id="cp-sp" value="${num(cfg.spread, 1)}" style="width:44px" inputmode="decimal"><span class="mut small">%</span>
+    <span class="mut small" style="margin-left:6px">Periode</span>${[1, 2, 3, 5].map((y) => `<button data-cpw="${y}" class="${cfg.win === y ? "on" : ""}">${y} th</button>`).join("")}
+    ${[["w", "Mingguan"], ["d", "Harian"]].map(([k, l]) => `<button data-cpf="${k}" class="${cfg.freq === k ? "on" : ""}">${l}</button>`).join("")}<button data-cpreset="1" title="rf = BI Rate, premi 6,69%, 2 tahun mingguan">Bawaan</button></div>`;
+}
+function capmScatter(C) {
+  const W = 900, H = 330, p = 44, xs = C.xm, ys = C.xi;
+  const q = (a, k) => { const s = a.slice().sort((u, v) => u - v); return s[Math.floor(k * (s.length - 1))]; };
+  const xl = Math.min(q(xs, 0.005), -0.02), xh = Math.max(q(xs, 0.995), 0.02), yl = Math.min(q(ys, 0.005), -0.02), yh = Math.max(q(ys, 0.995), 0.02);
+  const X = (v) => p + ((Math.max(xl, Math.min(xh, v)) - xl) / (xh - xl)) * (W - 2 * p), Y = (v) => H - p - ((Math.max(yl, Math.min(yh, v)) - yl) / (yh - yl)) * (H - 2 * p);
+  const dots = xs.map((x, i) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(ys[i]).toFixed(1)}" r="3" fill="rgba(242,242,242,.45)"/>`).join("");
+  const ln = `<line x1="${X(xl)}" y1="${Y(C.a + C.b * xl)}" x2="${X(xh)}" y2="${Y(C.a + C.b * xh)}" stroke="#FF0B0B" stroke-width="2"/>`;
+  const ax = `<line x1="${X(0)}" y1="${p}" x2="${X(0)}" y2="${H - p}" stroke="#1E1E1E"/><line x1="${p}" y1="${Y(0)}" x2="${W - p}" y2="${Y(0)}" stroke="#1E1E1E"/>`;
+  const lab = `<text x="${W - p}" y="${H - 12}" fill="#8c8c8c" font-size="12" text-anchor="end">return IHSG →</text><text x="${p}" y="${p - 14}" fill="#8c8c8c" font-size="12">↑ return saham</text>
+    <text x="${W - p}" y="${p - 14}" fill="#FF0B0B" font-size="13" text-anchor="end">β = ${num(C.b, 2)} · R² ${num(C.r2 * 100)}%</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;font-family:var(--mono)">${ax}${dots}${ln}${lab}</svg>`;
+}
+document.addEventListener("click", (e) => {
+  if (S.dtab !== "capm" || !S.ticker) return;
+  const re = () => { const y = $("#detail").scrollTop; openDetail(S.ticker, false, "capm").then(() => { $("#detail").scrollTop = y; }); };
+  const w = e.target.closest("[data-cpw]"); if (w) { store.set("capm", { ...store.get("capm", {}), win: +w.dataset.cpw }); re(); return; }
+  const f = e.target.closest("[data-cpf]"); if (f) { store.set("capm", { ...store.get("capm", {}), freq: f.dataset.cpf }); re(); return; }
+  if (e.target.closest("[data-cpreset]")) { store.set("capm", {}); re(); return; }
+  if (e.target.closest("[data-capmuse]") && S.capm && S.capm.t === S.ticker) {
+    const t = S.ticker; store.set("valcoe", { ...store.get("valcoe", {}), [t]: Math.round(S.capm.req * 1000) / 1000 });
+    if (S.capm.wacc != null) store.set("valw", { ...store.get("valw", {}), [t]: Math.round(S.capm.wacc * 1000) / 1000 });
+    toast(`DCF ${t} memakai biaya ekuitas ${num(S.capm.req * 100, 1)}%` + (S.capm.wacc != null ? ` & WACC ${num(S.capm.wacc * 100, 1)}%` : "")); re(); return;
+  }
+  if (e.target.closest("[data-capmclr]")) { const a = store.get("valcoe", {}), b = store.get("valw", {}); delete a[S.ticker]; delete b[S.ticker]; store.set("valcoe", a); store.set("valw", b); re(); }
+});
+document.addEventListener("change", (e) => {
+  if (S.dtab !== "capm" || !S.ticker) return;
+  const m = { "cp-rf": "rf", "cp-erp": "erp", "cp-sp": "spread" }[e.target.id]; if (!m) return;
+  const v = parseFloat(String(e.target.value).replace(",", ".")); if (!(v >= 0 && v < 40)) return;
+  store.set("capm", { ...store.get("capm", {}), [m]: v });
+  const y = $("#detail").scrollTop; openDetail(S.ticker, false, "capm").then(() => { $("#detail").scrollTop = y; });
+});
 /* ================= F2 RATING · peringkat kualitas semua saham ================= */
 const RT_SORT = [["s", "Skor"], ["neraca", "Neraca"], ["profit", "Profitabilitas"], ["growth", "Pertumbuhan"], ["quality", "Kualitas laba"], ["stab", "Stabilitas"], ["scale", "Skala"], ["up", "Selisih harga wajar"]];
 function vRating(root) {
@@ -840,7 +972,7 @@ function vHelp(root) {
     <h4>F3 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas.</p>
     <h4>F4 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
     <h4>F5 · MAKRO — Suku bunga & tekanan politik</h4><p>BI Rate, Fed funds, selisihnya, inflasi vs sasaran (BIS); arah BI Rate 3 bulan dari 5 pendorong (inflasi, rupiah, arah Fed, selisih BI−Fed, arah BI) yang diuji mundur sejak 2008; proyeksi OECD & ekspektasi pasar untuk Fed; indeks tekanan politik & pasar 0–100 (rupiah, saham Indonesia vs pasar berkembang, volatilitas IHSG, nada & ketidakpastian berita politik).</p>
-    <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
+    <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar · <b>CAPM</b> beta, biaya ekuitas & WACC · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
     <h4>Rating Kualitas Dumbpamine (AAA–CCC)</h4><p>Rating internal kualitas fundamental, <b>bukan peringkat kredit</b> dan bukan rekomendasi. Skor 0–100 dari 6 pilar: kesehatan neraca 25% (utang/ekuitas, utang bersih/EBITDA, current ratio, ekuitas/aset), profitabilitas 25% (ROE, ROA, margin), pertumbuhan 15% (CAGR pendapatan & laba 3–4 tahun, dibatasi ±30%/th), kualitas laba 15% (arus kas vs laba, FCF positif, akrual), stabilitas 10%, skala & likuiditas 10%. Bank/keuangan memakai ekuitas/aset & profitabilitas berbobot lebih besar. Rem: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas &gt; 3 → maks BB, FCF negatif 3 tahun → maks BBB, data &lt; 3 tahun → maks A.</p>
     <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
     <h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split.</p>
@@ -855,7 +987,7 @@ function vHelp(root) {
       ${d.meta.universe ? `<dt>Universe</dt><dd>${d.meta.universe.total} saham BEI · ${d.meta.universe.liquid} likuid (dinilai model)</dd><dt>Refresh harga</dt><dd>${esc(d.meta.universe.refresh || "")}</dd>` : ""}<dt>Dibuat</dt><dd>${esc(d.meta.generated_at)}</dd><dt>Versi</dt><dd>${esc(d.meta.version)}</dd><dt>Chart</dt><dd><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></dd></dl>
       <p class="note">Update otomatis via GitHub Actions tiap ±30 menit saat jam bursa + final setelah penutupan. Halaman mengecek data baru tiap 5 menit.</p></div></div>
     <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 – F6</dt><dd>Pasar · Rating · Portofolio · Narasi · Makro · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
-      <dt>BBCA FA · FS · EE · DCF · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>RATING · PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
+      <dt>BBCA FA · FS · EE · DCF · CAPM · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>RATING · PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
       <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio & jurnal disimpan di browser ini saja.</p></div></div>
     <div class="callout red">Bukan rekomendasi investasi. Model kuantitatif bisa salah, terutama saat rezim berubah, saham digoreng, atau ada aksi korporasi. Selalu cek ulang sebelum order dan pakai manajemen risiko.</div>
   </div></div>`;
@@ -1061,7 +1193,8 @@ function valAssump(s, f) {
   let g = 0.08;
   if (ys.length >= 2) { const n = ys[ys.length - 1].y - ys[0].y; if (n > 0) g = Math.pow(ys[ys.length - 1].rev / ys[0].rev, 1 / n) - 1; }
   g = Math.max(0.02, Math.min(0.15, g));
-  return { w: g0.w ?? 0.11, tg: g0.tg ?? 0.04, coe: g0.coe ?? 0.13, g: per[s.ticker] ?? Math.round(g * 100) / 100, gAuto: per[s.ticker] == null };
+  const cc = store.get("valcoe", {})[s.ticker], cw = store.get("valw", {})[s.ticker];
+  return { w: cw ?? g0.w ?? 0.11, tg: g0.tg ?? 0.04, coe: cc ?? g0.coe ?? 0.13, g: per[s.ticker] ?? Math.round(g * 100) / 100, gAuto: per[s.ticker] == null, capm: cc != null || cw != null };
 }
 function valuation(s, f, a) {
   const items = (S.fund && S.fund.items) || {}, peers = S.d.stocks.filter((x) => x.sector === s.sector && items[x.ticker]).map((x) => items[x.ticker]);
@@ -1239,6 +1372,7 @@ function tabVal(s, f, fs) {
   </div><div class="stack">
     <div class="panel"><h3>Asumsi <span class="fn">ubah lalu tekan Enter</span></h3><div class="pb">
       <div class="form">${inp("w", "WACC / tingkat diskonto (%)", a.w)}${inp("g", `Pertumbuhan 5 tahun (%)${a.gAuto ? " · otomatis" : ""}`, a.g)}${inp("tg", "Pertumbuhan terminal (%)", a.tg)}${inp("coe", "Biaya ekuitas, untuk PBV-ROE & residual income (%)", a.coe)}</div>
+      ${a.capm ? `<div class="callout" style="margin-top:8px">Biaya ekuitas${store.get("valw", {})[s.ticker] != null ? " & WACC" : ""} ${s.ticker} diambil dari tab <b data-dtab="capm" style="cursor:pointer">CAPM ▸</b>. Ubah angkanya di sini untuk menimpa.</div>` : ""}
       <div style="margin-top:10px"><button class="btn" id="v-reset">Kembalikan ke bawaan</button></div>
       <p class="note">Bawaan: WACC 11%, terminal 4%, biaya ekuitas 13%. Pertumbuhan 5 tahun diambil dari rata-rata pertumbuhan pendapatan historis (dibatasi 2–15%). WACC, terminal, dan biaya ekuitas berlaku untuk semua saham; pertumbuhan disimpan per saham, di browser ini.</p></div></div>
     <div class="panel"><h3>Data yang Dipakai <span class="fn">${esc((S.fund && S.fund.source) || "Yahoo Finance")}${cur !== "IDR" ? " · laporan dalam " + esc(cur) : ""}</span></h3><div class="pb"><dl class="kv small">
@@ -1254,7 +1388,7 @@ const fnd = (s) => ((S.fund && S.fund.items) || {})[s.ticker];
 const pos0 = (v) => (v != null && isFinite(v) && v > 0 ? v : null);
 const upCache = { key: null, m: {} };
 function upside(s) {                     // selisih ke perkiraan harga wajar (%), dari tab DCF
-  const key = S.d.meta.generated_at + "|" + JSON.stringify(store.get("val", {}));
+  const key = S.d.meta.generated_at + "|" + JSON.stringify([store.get("val", {}), store.get("valcoe", {}), store.get("valw", {})]);
   if (upCache.key !== key) { upCache.key = key; upCache.m = {}; }
   if (!(s.ticker in upCache.m)) { const f = fnd(s); let v = null; if (f) { try { const V = valuation(s, f, valAssump(s, f)); v = V.fair ? (V.fair / s.last - 1) * 100 : null; } catch { v = null; } } upCache.m[s.ticker] = v; }
   return upCache.m[s.ticker];
@@ -2219,6 +2353,14 @@ async function openDetail(t, push = true, tab = "gp") {
     $("#d-body").innerHTML = tabInf(s); infChart(s);
     return;
   }
+  if (tab === "capm") {
+    el.innerHTML = dHead(s) + `<div id="d-body"><span class="mut">Menghitung CAPM…</span></div>`;
+    el.scrollTop = 0;
+    const html = await tabCapm(s);
+    if (S.ticker !== t || S.dtab !== tab) return;
+    $("#d-body").innerHTML = html;
+    return;
+  }
   if (tab !== "gp") {
     el.innerHTML = dHead(s) + `<div id="d-body"><span class="mut">Memuat…</span></div>`;
     el.scrollTop = 0;
@@ -2365,7 +2507,7 @@ function runCmd(raw) {
   }
   if (alias[a]) { closeDetail(false); go(alias[a]); if (location.hash === "#" + alias[a]) route(); return; }
   if (stock(a)) {
-    openDetail(a, true, { DES: "des", GP: "gp", G: "gp", FA: "fa", RV: "fa", DVD: "fa", DCF: "val", VAL: "val", FS: "fs", LK: "fs", LAPORAN: "fs", DVD: "dvd", DIVIDEN: "dvd", INF: "inf", CHIP: "inf", MODAL: "inf", QM: "qm", QUANT: "qm", MC: "qm", MONTE: "qm", GARCH: "qm", VOL: "qm", VAR: "qm", BETA: "qm", HMM: "qm", EE: "ee", PROYEKSI: "ee", FCST: "ee", FORECAST: "ee", CN: "cn", NEWS: "cn" }[b] || "gp"); return;
+    openDetail(a, true, { DES: "des", GP: "gp", G: "gp", FA: "fa", RV: "fa", DVD: "fa", DCF: "val", VAL: "val", CAPM: "capm", BETA: "capm", WACC: "capm", COE: "capm", FS: "fs", LK: "fs", LAPORAN: "fs", DVD: "dvd", DIVIDEN: "dvd", INF: "inf", CHIP: "inf", MODAL: "inf", QM: "qm", QUANT: "qm", MC: "qm", MONTE: "qm", GARCH: "qm", VOL: "qm", VAR: "qm", BETA: "qm", HMM: "qm", EE: "ee", PROYEKSI: "ee", FCST: "ee", FORECAST: "ee", CN: "cn", NEWS: "cn" }[b] || "gp"); return;
   }
   toast("Perintah tidak dikenal: " + a);
 }
@@ -2378,7 +2520,7 @@ document.addEventListener("click", (e) => {
   const ms = e.target.closest("[data-maps]"); if (ms) { S.mapSize = ms.dataset.maps; renderView(true); return; }
   const ff = e.target.closest("[data-fsfr]"); if (ff && S.ticker) { S.fsfr = ff.dataset.fsfr; openDetail(S.ticker, false, "fs"); return; }
   if (e.target.closest("#e-reset") && S.ticker) { const o = store.get("fc", {}); delete o[S.ticker]; store.set("fc", o); openDetail(S.ticker, false, "ee"); return; }
-  if (e.target.closest("#v-reset") && S.ticker) { store.set("val", {}); const g = store.get("valg", {}); delete g[S.ticker]; store.set("valg", g); openDetail(S.ticker, false, "val"); return; }
+  if (e.target.closest("#v-reset") && S.ticker) { store.set("val", {}); ["valg", "valcoe", "valw"].forEach((k) => { const g = store.get(k, {}); delete g[S.ticker]; store.set(k, g); }); openDetail(S.ticker, false, "val"); return; }
   // bandingkan / jurnal
   const dpo = e.target.closest("[data-dport]"); if (dpo) { pfAdd(dpo.dataset.dport); closeDetail(false); go("porto"); if (location.hash === "#porto") route(); return; }
   const djr = e.target.closest("[data-djr]"); if (djr) { S.jpre = djr.dataset.djr; closeDetail(false); go("jrnl"); if (location.hash === "#jrnl") route(); return; }
@@ -2443,6 +2585,8 @@ document.addEventListener("change", (e) => {      // asumsi valuasi
   const m = /^v-(w|g|tg|coe)$/.exec(e.target.id || ""); if (!m || !S.ticker) return;
   const v = parseFloat(e.target.value) / 100; if (!(v >= 0 && v <= 0.4)) return;
   if (m[1] === "g") store.set("valg", Object.assign(store.get("valg", {}), { [S.ticker]: v }));
+  else if (m[1] === "coe" && store.get("valcoe", {})[S.ticker] != null) store.set("valcoe", { ...store.get("valcoe", {}), [S.ticker]: v });
+  else if (m[1] === "w" && store.get("valw", {})[S.ticker] != null) store.set("valw", { ...store.get("valw", {}), [S.ticker]: v });
   else store.set("val", Object.assign(store.get("val", {}), { [m[1]]: v }));
   const y = $("#detail").scrollTop; openDetail(S.ticker, false, "val").then(() => { $("#detail").scrollTop = y; });
 });
