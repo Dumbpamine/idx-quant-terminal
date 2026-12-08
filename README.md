@@ -4,7 +4,7 @@ Terminal kuantitatif saham BEI bergaya Bloomberg: **money flow, sinyal IN/EXIT, 
 
 **Live:** https://dumbpamine.github.io/idx-quant-terminal/ · **Repo:** https://github.com/Dumbpamine/idx-quant-terminal
 
-**Crypto Flow Terminal:** https://dumbpamine.github.io/idx-quant-terminal/crypto/ — halaman terpisah (`site/crypto/index.html`): arus modal (stablecoin, chain, exchange, net taker per koin), memecoin (Binance + radar pool trending DEX), on-chain BTC/ETH, sinyal & backtest. Data live diambil langsung di browser dari API publik tanpa API key.
+**Dumbpamine Crypto Terminal:** https://dumbpamine.github.io/idx-quant-terminal/crypto/ — halaman terpisah (`site/crypto/index.html`): arus modal (stablecoin, chain, exchange, net taker per koin), memecoin (Binance + radar pool trending DEX), on-chain BTC/ETH, sinyal & backtest, dengan grafik kuantitatif 3D (plotly.js gl3d di `site/vendor/`, dimuat hanya saat grafik 3D dibuka; tombol 2D/3D di kepala halaman). Data live diambil langsung di browser dari API publik tanpa API key.
 
 Mesin harian `engine/crypto_daily.py` (workflow **Mesin Harian Crypto**, tiap 07:05 WIB) mencatat sinyal ke `site/crypto/data/track.json` sebagai track record maju yang tidak pernah ditulis ulang, plus taker harian OKX/Bitget (`deriv.json`), potret arus exchange DefiLlama (`snap.json`), dan daftar token saham Binance (`meta.json`). Riset strategi crypto: `tools/crypto_research.py` (workflow **Riset Strategi Crypto**, jalankan manual).
 
