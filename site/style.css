@@ -443,3 +443,7 @@ footer .ft-brand{color:var(--wm);font-weight:700;letter-spacing:2px}
 .p3d .modebar-btn:hover path,.p3d .modebar-btn.active path{fill:var(--brand,#FF0B0B)!important}
 .p3sel select{max-width:210px}
 @media (max-width:820px){.p3d{height:420px}.p3d.sm{height:340px}.p3sel select{max-width:30vw}}
+.p3fs{position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.7);color:#d0d0d0;border:1px solid #333;font:11px "JetBrains Mono",monospace;padding:4px 8px;cursor:pointer;letter-spacing:.02em}
+.p3fs:hover{border-color:var(--brand,#FF0B0B);color:#F2F2F2}
+.p3d.p3full{position:fixed!important;inset:0;width:100vw!important;height:100vh!important;height:100dvh!important;z-index:9999;margin:0;border:0}
+body.p3lock{overflow:hidden}

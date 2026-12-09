@@ -13,7 +13,7 @@ const VIEWS = [
   ["makro", "F5", "MAKRO", "Suku bunga & tekanan politik"], ["map", "F6", "MAP", "Heatmap"], ["jrnl", "JRNL", "JURNAL", "Jurnal trading"], ["trk", "TRK", "TRACK", "Track record live"],
   ["evts", "EVTS", "KALENDER", "Kalender event"], ["upd", "UPD", "UPDATE", "Riwayat update"], ["help", "HELP", "HELP", "Metode & bantuan"],
 ];
-const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["capm", "CAPM", "Beta & biaya ekuitas"], ["qm", "QM", "Model kuant"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
+const DTABS = [["gp", "GP", "Chart & money flow"], ["des", "DES", "Profil"], ["fa", "FA", "Fundamental"], ["inf", "INF", "Inflow lanjutan"], ["fs", "FS", "Laporan keuangan"], ["ee", "EE", "Proyeksi"], ["val", "DCF", "Harga wajar"], ["capm", "CAPM", "Beta & biaya ekuitas"], ["d3", "3D", "Analisis 3D"], ["qm", "QM", "Model kuant"], ["dvd", "DVD", "Dividen"], ["cn", "CN", "Berita"]];
 const COL = { up: "#2ebd6b", down: "#f0474f", s1: "#cf7d0e", s2: "#2e8fd0", s3: "#d0559a", grid: "#151515", text: "#8c8c8c", line: "#1E1E1E", brand: "#FF0B0B" };
 const SIGCLS = { "STRONG BUY": "SB", BUY: "BUY", HOLD: "HOLD", REDUCE: "REDUCE", EXIT: "EXIT", AVOID: "AVOID" };
 const SIGRANK = { "STRONG BUY": 0, BUY: 1, HOLD: 2, REDUCE: 3, EXIT: 4, AVOID: 5 };
@@ -292,7 +292,8 @@ function vMkt(root) {
         ${d.news.slice(0, 4).map(newsItem).join("")}
       </div></div>
     </div>
-  </div>`;
+  </div>${sec3Panel()}`;
+  p3Lazy($("#sec3d"), sec3Draw);
   // IHSG chart
   const n = ih.series.length, dates = d.dates.slice(-n);
   const el = $("#c-ihsg");
@@ -537,10 +538,34 @@ async function p3Plot(el, traces, layout, key, onClick) {
   try { Plotly.purge(el); } catch { /* belum ada plot */ }
   el.innerHTML = "";
   if (key && S.cam[key]) layout.scene.camera = S.cam[key];
+  if (el.clientWidth < 560) traces.forEach((t) => { if (t.type === "surface") t.showscale = false; if (t.marker && t.marker.colorbar) t.marker.showscale = false; });   // HP: colorbar menutupi grafik
   await Plotly.newPlot(el, traces, layout, P3CFG);
+  el.insertAdjacentHTML("beforeend", `<button class="p3fs" title="Layar penuh (Esc untuk keluar)">⤢ Layar penuh</button>`);
   if (key) el.on("plotly_relayout", (ev) => { if (ev && ev["scene.camera"]) S.cam[key] = ev["scene.camera"]; });
   if (onClick) el.on("plotly_click", (ev) => { const p = ev && ev.points && ev.points[0]; if (p) onClick(p); });
 }
+/* layar penuh untuk grafik 3D (CSS, jalan juga di iPhone yang tidak mendukung Fullscreen API untuk div) */
+function p3Full(el, on) {
+  if (!el) return;
+  on = on ?? !el.classList.contains("p3full");
+  el.classList.toggle("p3full", on); document.body.classList.toggle("p3lock", on);
+  const b = el.querySelector(".p3fs"); if (b) b.textContent = on ? "✕ Tutup" : "⤢ Layar penuh";
+  if (window.Plotly) setTimeout(() => { try { Plotly.Plots.resize(el); } catch { /* */ } }, 30);
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".p3fs"); if (b) { e.preventDefault(); e.stopPropagation(); p3Full(b.closest(".p3d")); } }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const f = document.querySelector(".p3d.p3full"); if (f) p3Full(f, false); } });
+/* tunda grafik 3D sampai panelnya hampir terlihat: pustaka 1,7 MB tidak diunduh kalau user tidak menggulir ke sana */
+function p3Lazy(el, fn) {
+  if (!el) return;
+  if (window.Plotly || !("IntersectionObserver" in window)) { fn(); return; }
+  if (!el.querySelector(".js-plotly-plot")) el.innerHTML = `<span class="mut small" style="display:block;padding:10px">Grafik 3D dimuat saat panel ini terlihat…</span>`;
+  const io = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { io.disconnect(); if (el.isConnected) fn(); } }, { rootMargin: "250px" });
+  io.observe(el);
+}
+const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const mlab = (d) => (d ? BLN[+d.slice(5, 7) - 1] + " " + d.slice(2, 4) : "");
+const p3DateAx = (dates, idx, n = 6) => { const v = []; for (let k = 0; k < n; k++) v.push(idx[Math.round((k * (idx.length - 1)) / (n - 1))]); return { tickvals: v, ticktext: v.map((i) => mlab(dates[i])) }; };
+const DIVCS = (lo, hi) => [[0, lo], [0.5, "#8a8a8a"], [1, hi]];
 const p3q = (arr, q) => { const a = arr.slice().sort((x, y) => x - y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (i - lo); };
 
 /* ---- F2: peta 3D saham (sumbu bisa dipilih) ---- */
@@ -581,6 +606,158 @@ function rt3Draw() {
   if (!pts.length) { p3Purge(el.parentElement); el.innerHTML = `<div class="callout">Tidak ada saham dengan data lengkap untuk ketiga sumbu ini.</div>`; return; }
   p3Plot(el, traces, p3Layout([M[0][0], M[1][0], M[2][0], { range: lim[0] }, { range: lim[1] }, { range: lim[2] }]), "rt",
     (p) => { const t = p.customdata && p.customdata[0]; if (t) openDetail(t, true, "fa"); });
+}
+
+/* ---- Halaman saham: tab 3D (beli & tahan, beta bergulir, struktur volatilitas) ---- */
+const D3M = [["bh", "Beli & tahan"], ["beta", "Beta bergulir"], ["vol", "Volatilitas"]];
+function d3Align(c, D) { const off = D - c.length, out = new Array(D).fill(null); let last = null, f0 = -1;
+  for (let i = 0; i < c.length; i++) { const v = c[i] > 0 ? c[i] : null; if (v != null && f0 < 0) f0 = i + off; if (f0 >= 0) out[i + off] = v ?? last; if (v != null) last = v; }
+  return { c: out, f0 }; }
+async function tab3d(s) {
+  let ix, P;
+  try { [ix, P] = await Promise.all([pxGet("_ix"), pxGet(s.ticker)]); } catch (e) { return `<div class="callout red">Histori harga ${s.ticker} belum tersedia (${esc(e.message)}).</div>`; }
+  const D = ix.d.length, A = d3Align(P.c, D), M = d3Align(ix.ihsg, D);
+  if (A.f0 < 0 || D - A.f0 < 130) return `<div class="callout">Histori harga ${s.ticker} kurang dari ±6 bulan — belum cukup untuk analisis 3D.</div>`;
+  S.d3 = { t: s.ticker, d: ix.d, c: A.c, f0: A.f0, m: M.c };
+  const m = store.get("d3m", "bh"), u = store.get("d3u", "t");
+  return `<div class="panel"><h3>Analisis 3D <span class="fn">${s.ticker} · histori harga ±${num((D - A.f0) / 252, 1)} tahun · seret = putar · scroll = zoom</span></h3><div class="pb">
+    <div class="filters">${D3M.map(([k, l]) => `<button data-d3m="${k}" class="${m === k ? "on" : ""}">${l}</button>`).join("")}
+      ${m === "bh" ? `<span class="mut small" style="margin-left:10px">Sumbu tinggi</span><button data-d3u="t" class="${u === "t" ? "on" : ""}">Return total</button><button data-d3u="a" class="${u === "a" ? "on" : ""}">Per tahun</button>` : ""}</div>
+    <div id="d3c" class="p3d"></div><div id="d3n"></div></div></div>`;
+}
+function d3Draw() {
+  const el = $("#d3c"), nt = $("#d3n"), Q = S.d3; if (!el || !Q) return;
+  const m = store.get("d3m", "bh"), u = store.get("d3u", "t"), { d, c, f0 } = Q, D = d.length;
+  const step = D - f0 > 900 ? 5 : 3, idx = []; 
+  if (m === "bh") {
+    const H = [[3, 63], [6, 126], [12, 252], [18, 378], [24, 504], [36, 756]].filter(([, h]) => D - f0 > h + 20);
+    for (let i = f0; i < D - H[0][1]; i += step) idx.push(i);
+    const val = (i, h, arr = c) => { if (i + h >= D || !(arr[i] > 0) || !(arr[i + h] > 0)) return null; const g = arr[i + h] / arr[i]; return (u === "a" ? Math.pow(g, 252 / h) - 1 : g - 1) * 100; };
+    const Zr = H.map(([, h]) => idx.map((i) => val(i, h))), flat = Zr.flat().filter((v) => v != null);
+    const hi = Math.max(5, p3q(flat, 0.99)), lo = Math.max(-95, p3q(flat, 0.01)), ext = Math.max(Math.abs(p3q(flat, 0.05)), Math.abs(p3q(flat, 0.95)), 5);
+    const Zc = Zr.map((r) => r.map((v) => (v == null ? null : Math.max(lo, Math.min(hi, v)))));
+    const tr = [{ type: "surface", x: idx, y: H.map(([b]) => b), z: Zc, surfacecolor: Zc, cmin: -ext, cmax: ext, colorscale: DIVCS(COL.down, COL.up), connectgaps: false,
+      colorbar: { title: { text: u === "a" ? "%/th" : "%", side: "right", font: { size: 10 } }, thickness: 10, len: 0.6, x: 0.94, tickfont: { size: 9, color: "#8c8c8c" }, outlinewidth: 0 },
+      customdata: H.map(([b]) => idx.map((i) => `Beli ${d[i]} · tahan ${b} bln`)), hovertemplate: `%{customdata}<br>${u === "a" ? "Per tahun" : "Return total"}: %{z:+.1f}%<extra></extra>`,
+      contours: { z: { show: true, start: 0, end: 0.001, size: 1, color: "#F2F2F2", width: 3 } }, lighting: { ambient: 0.85, diffuse: 0.5, specular: 0.08 } }];
+    const L = p3Layout(["Tanggal beli", "Lama tahan (bulan)", u === "a" ? "Return per tahun (%)" : "Return total (%)", p3DateAx(d, idx), { tickvals: H.map(([b]) => b) }, {}], { showlegend: false });
+    p3Plot(el, tr, L, "d3bh");
+    const st = (arr, h) => { const r = []; for (let i = f0; i + h < D; i++) if (arr[i] > 0 && arr[i + h] > 0) r.push(arr[i + h] / arr[i] - 1); return r; };
+    const mf0 = Q.m.findIndex((v) => v > 0);
+    nt.innerHTML = `<div class="tw" style="margin-top:8px"><table class="small"><thead><tr><th>Tahan</th><th class="r">Jumlah tanggal beli</th><th class="r">Peluang untung</th><th class="r">Median</th><th class="r">Median /th</th><th class="r">Terburuk</th><th class="r">Terbaik</th><th class="r">IHSG peluang untung</th></tr></thead><tbody>
+      ${H.map(([b, h]) => { const r = st(c, h).sort((x, y) => x - y); if (!r.length) return ""; const md = p3q(r, 0.5), pw = r.filter((x) => x > 0).length / r.length;
+        const rm = st(Q.m.map((v, i) => (i >= Math.max(f0, mf0) ? v : null)), h), pm = rm.length ? rm.filter((x) => x > 0).length / rm.length : null;
+        return `<tr><td>${b} bulan</td><td class="r">${num(r.length)}</td><td class="r ${pw >= 0.6 ? "up" : pw < 0.45 ? "down" : ""}"><b>${num(pw * 100, 0)}%</b></td><td class="r ${cls(md)}">${pct(md, 0)}</td>
+          <td class="r ${cls(md)}">${pct(Math.pow(1 + md, 252 / h) - 1, 1)}</td><td class="r down">${pct(r[0], 0)}</td><td class="r up">${pct(r[r.length - 1], 0)}</td><td class="r mut">${pm == null ? "–" : num(pm * 100, 0) + "%"}</td></tr>`; }).join("")}</tbody></table></div>
+      <div class="note">Tiap titik di permukaan = hasil kalau membeli ${Q.t} di tanggal itu (sumbu depan) lalu menahannya sekian bulan (sumbu samping). Garis putih = batas impas 0%. Tabel memakai <b>semua</b> tanggal beli harian. Untuk saham yang cocok disimpan lama, peluang untung biasanya naik dan sebaran hasilnya menyempit seiring lama tahan; kalau tidak, hasilnya lebih ditentukan kapan masuk daripada lama menahan.
+      <span class="mut">Harga belum termasuk dividen (hasil saham pembagi dividen besar terlihat lebih rendah dari aslinya). Tanggal beli yang berdekatan saling tumpang tindih, jadi jumlah sampel bukan kejadian independen.</span></div>`;
+    return;
+  }
+  const r = new Array(D).fill(null), rm = new Array(D).fill(null);
+  for (let i = f0 + 1; i < D; i++) { if (c[i] > 0 && c[i - 1] > 0) r[i] = Math.log(c[i] / c[i - 1]); if (Q.m[i] > 0 && Q.m[i - 1] > 0) rm[i] = Math.log(Q.m[i] / Q.m[i - 1]); }
+  if (m === "beta") {
+    const W = [[3, 63], [6, 126], [12, 252], [24, 504]].filter(([, w]) => D - f0 > w + 30);
+    const ps = [[0, 0, 0, 0, 0]];         // prefix: n, Σx, Σy, Σxy, Σxx (x = IHSG, y = saham)
+    for (let i = 0; i < D; i++) { const p = ps[i], ok = r[i] != null && rm[i] != null, x = ok ? rm[i] : 0, y = ok ? r[i] : 0; ps.push([p[0] + (ok ? 1 : 0), p[1] + x, p[2] + y, p[3] + x * y, p[4] + x * x]); }
+    const beta = (t, w) => { if (t - w < f0) return null; const a = ps[t + 1], b = ps[t + 1 - w], n = a[0] - b[0]; if (n < w * 0.7) return null;
+      const sx = a[1] - b[1], sy = a[2] - b[2], sxy = a[3] - b[3], sxx = a[4] - b[4], vx = sxx - (sx * sx) / n; return vx > 0 ? (sxy - (sx * sy) / n) / vx : null; };
+    for (let t = f0 + W[0][1]; t < D; t += step) idx.push(t); if (idx[idx.length - 1] !== D - 1) idx.push(D - 1);
+    const Z = W.map(([, w]) => idx.map((t) => beta(t, w))), fl = Z.flat().filter((v) => v != null), e = Math.max(0.4, Math.abs(p3q(fl, 0.98) - 1), Math.abs(1 - p3q(fl, 0.02)));
+    const tr = [{ type: "surface", x: idx, y: W.map(([b]) => b), z: Z, surfacecolor: Z, cmin: 1 - e, cmax: 1 + e, colorscale: DIVCS(COL.s2, COL.s1), connectgaps: false,
+      colorbar: { title: { text: "beta", side: "right", font: { size: 10 } }, thickness: 10, len: 0.6, x: 0.94, tickfont: { size: 9, color: "#8c8c8c" }, outlinewidth: 0 },
+      customdata: W.map(([b]) => idx.map((t) => `${d[t]} · jendela ${b} bln`)), hovertemplate: "%{customdata}<br>Beta %{z:.2f}<extra></extra>", lighting: { ambient: 0.85, diffuse: 0.5, specular: 0.08 } },
+      { type: "surface", x: idx, y: W.map(([b]) => b), z: W.map(() => idx.map(() => 1)), showscale: false, opacity: 0.14, colorscale: [[0, "#F2F2F2"], [1, "#F2F2F2"]], hoverinfo: "skip" }];
+    p3Plot(el, tr, p3Layout(["Tanggal", "Jendela (bulan)", "Beta vs IHSG", p3DateAx(d, idx), { tickvals: W.map(([b]) => b) }, {}], { showlegend: false }), "d3beta");
+    nt.innerHTML = `<div class="tiles" style="margin-top:8px">${W.map(([b, w]) => { const now = beta(D - 1, w), h = idx.map((t) => beta(t, w)).filter((v) => v != null);
+      return `<div class="tile"><div class="l">Beta ${b} bln</div><div class="v">${num(now, 2)}</div><div class="mut small">rentang ${num(Math.min(...h), 2)} – ${num(Math.max(...h), 2)}</div></div>`; }).join("")}</div>
+      <div class="note">Beta = seberapa besar ${Q.t} ikut bergerak saat IHSG naik/turun 1% (return harian log, jendela bergulir). Bidang putih = beta 1. Permukaan yang <b>rata</b> berarti beta stabil dan biaya ekuitas CAPM bisa dipercaya; permukaan yang bergelombang berarti beta berubah-ubah — angka di tab CAPM sangat tergantung periode yang dipilih. Warna biru = lebih tenang dari pasar, oranye = lebih liar.</div>`;
+    return;
+  }
+  const W = [[10, "2 mgg"], [21, "1 bln"], [63, "3 bln"], [126, "6 bln"], [252, "12 bln"]].filter(([w]) => D - f0 > w + 30);
+  const ps = [[0, 0, 0]]; for (let i = 0; i < D; i++) { const p = ps[i], v = r[i]; ps.push([p[0] + (v != null ? 1 : 0), p[1] + (v || 0), p[2] + (v || 0) * (v || 0)]); }
+  const pm = [[0, 0, 0]]; for (let i = 0; i < D; i++) { const p = pm[i], v = rm[i]; pm.push([p[0] + (v != null ? 1 : 0), p[1] + (v || 0), p[2] + (v || 0) * (v || 0)]); }
+  const vol = (P, t, w) => { if (t - w < f0) return null; const a = P[t + 1], b = P[t + 1 - w], n = a[0] - b[0]; if (n < w * 0.7 || n < 5) return null; const mu = (a[1] - b[1]) / n, v = ((a[2] - b[2]) - n * mu * mu) / (n - 1); return v > 0 ? Math.sqrt(v * 252) * 100 : null; };
+  for (let t = f0 + W[0][0]; t < D; t += step) idx.push(t); if (idx[idx.length - 1] !== D - 1) idx.push(D - 1);
+  const Z = W.map(([w]) => idx.map((t) => vol(ps, t, w))), fl = Z.flat().filter((v) => v != null), top = p3q(fl, 0.99);
+  const Zc = Z.map((rw) => rw.map((v) => (v == null ? null : Math.min(v, top))));
+  const tr = [{ type: "surface", x: idx, y: W.map((_, k) => k), z: Zc, surfacecolor: Zc, cmin: p3q(fl, 0.02), cmax: top, colorscale: [[0, "#1d1408"], [0.5, "#9a5a12"], [1, "#ffc061"]], connectgaps: false,
+    colorbar: { title: { text: "%/th", side: "right", font: { size: 10 } }, thickness: 10, len: 0.6, x: 0.94, tickfont: { size: 9, color: "#8c8c8c" }, outlinewidth: 0 },
+    customdata: W.map(([, l]) => idx.map((t) => `${d[t]} · jendela ${l}`)), hovertemplate: "%{customdata}<br>Volatilitas %{z:.0f}%/th<extra></extra>", lighting: { ambient: 0.85, diffuse: 0.5, specular: 0.08 } }];
+  p3Plot(el, tr, p3Layout(["Tanggal", "Jendela", "Volatilitas tahunan (%)", p3DateAx(d, idx), { tickvals: W.map((_, k) => k), ticktext: W.map(([, l]) => l) }, {}], { showlegend: false }), "d3vol");
+  nt.innerHTML = `<div class="tw" style="margin-top:8px"><table class="small"><thead><tr><th>Jendela</th><th class="r">Sekarang</th><th class="r">Persentil vs histori</th><th class="r">IHSG</th><th class="r">Rasio vs IHSG</th></tr></thead><tbody>
+    ${W.map(([w, l]) => { const now = vol(ps, D - 1, w), h = idx.map((t) => vol(ps, t, w)).filter((v) => v != null), pc = now == null ? null : h.filter((v) => v <= now).length / h.length, mi = vol(pm, D - 1, w);
+      return `<tr><td>${l}</td><td class="r"><b>${num(now, 0)}%</b></td><td class="r ${pc > 0.8 ? "down" : pc < 0.2 ? "up" : ""}">${pc == null ? "–" : num(pc * 100, 0)}</td><td class="r mut">${num(mi, 0)}%</td><td class="r">${now && mi ? num(now / mi, 1) + "x" : "–"}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="note">Volatilitas realisasi (simpangan baku return harian × √252) untuk jendela pendek sampai 1 tahun. Puncak tajam di sisi jendela pendek = guncangan sesaat; kalau sisi 12 bulan ikut naik, risikonya bertahan lama. Persentil &gt; 80 = sedang di zona paling bergejolak dalam histori saham ini.</div>`;
+}
+document.addEventListener("click", (e) => {
+  if (S.dtab !== "d3" || !S.ticker) return;
+  const a = e.target.closest("[data-d3m]"), b = e.target.closest("[data-d3u]"); if (!a && !b) return;
+  if (a) store.set("d3m", a.dataset.d3m); if (b) store.set("d3u", b.dataset.d3u);
+  const y = $("#detail").scrollTop; openDetail(S.ticker, false, "d3").then(() => { $("#detail").scrollTop = y; });
+});
+
+/* ---- F1 MKT: rotasi sektor 3D (indeks sektor dari engine/sectsent.py) ---- */
+function sec3Panel() {
+  const ss = S.d.market.sectsent; if (!ss || !ss.sectors || !ss.hd) return "";
+  const m = store.get("sec3", "cum");
+  return `<div class="panel" style="margin-top:10px"><h3>Rotasi Sektor 3D <span class="fn">tiap pita = satu sektor · tinggi = kekuatan relatif · seret = putar</span></h3><div class="pb">
+    <div class="filters"><button data-sec3="cum" class="${m === "cum" ? "on" : ""}">Kumulatif ±2 tahun</button><button data-sec3="mom" class="${m === "mom" ? "on" : ""}">Momentum 3 bulan</button></div>
+    <div id="sec3d" class="p3d"></div><div class="note" id="sec3n"></div></div></div>`;
+}
+function sec3Draw() {
+  const el = $("#sec3d"), ss = S.d.market.sectsent; if (!el || !ss) return;
+  const m = store.get("sec3", "cum"), hd = ss.hd, L = hd.length;
+  const names = Object.keys(ss.sectors).filter((k) => (ss.sectors[k].px || []).filter((v) => v != null).length > 130);
+  if (names.length < 3) { el.innerHTML = `<div class="callout">Data indeks sektor belum cukup.</div>`; return; }
+  const PX = names.map((k) => { const a = ss.sectors[k].px, off = L - a.length, o = new Array(L).fill(null); let last = null; for (let i = 0; i < a.length; i++) { if (a[i] != null) last = a[i]; o[i + off] = last; } return o; });
+  const t0 = Math.max(...PX.map((a) => a.findIndex((v) => v != null)));
+  const avg = new Array(L).fill(null); avg[t0] = 1;
+  for (let t = t0 + 1; t < L; t++) { const rs = PX.map((a) => (a[t] && a[t - 1] ? a[t] / a[t - 1] - 1 : null)).filter((v) => v != null); avg[t] = avg[t - 1] * (1 + (rs.length ? rs.reduce((x, y) => x + y, 0) / rs.length : 0)); }
+  const lag = 63, start = m === "mom" ? t0 + lag : t0, idx = [];
+  for (let t = start; t < L; t += 5) idx.push(t); if (idx[idx.length - 1] !== L - 1) idx.push(L - 1);
+  const val = (a, t) => (m === "mom" ? (a[t] / a[t - lag] - avg[t] / avg[t - lag]) * 100 : ((a[t] / a[t0]) / (avg[t] / avg[t0]) - 1) * 100);
+  const ser = names.map((k, j) => ({ k, z: idx.map((t) => val(PX[j], t)) })).sort((a, b) => a.z[a.z.length - 1] - b.z[b.z.length - 1]);
+  const ext = Math.max(3, p3q(ser.flatMap((x) => x.z.map(Math.abs)), 0.97));
+  const tr = ser.map((x, j) => ({ type: "surface", name: x.k, x: idx, y: [j - 0.36, j + 0.36], z: [x.z, x.z], surfacecolor: [x.z, x.z], cmin: -ext, cmax: ext, colorscale: DIVCS(COL.down, COL.up), showscale: j === 0,
+    colorbar: { title: { text: "% vs rata²", side: "right", font: { size: 10 } }, thickness: 10, len: 0.6, x: 0.94, tickfont: { size: 9, color: "#8c8c8c" }, outlinewidth: 0 },
+    customdata: [idx.map((t) => hd[t]), idx.map((t) => hd[t])], hovertemplate: `<b>${esc(x.k)}</b> · %{customdata}<br>vs rata-rata sektor: %{z:+.1f}%<extra></extra>`, lighting: { ambient: 0.9, diffuse: 0.45, specular: 0.05 } }));
+  const L3 = p3Layout(["Tanggal", "", m === "mom" ? "Return 3 bln − rata² sektor (%)" : "Kinerja relatif kumulatif (%)", p3DateAx(hd, idx), { tickvals: ser.map((_, j) => j), ticktext: ser.map((x) => x.k), title: { text: "" } }, {}], { showlegend: false });
+  L3.scene.camera = { eye: { x: 1.25, y: -1.55, z: 0.75 }, center: { x: 0, y: 0, z: -0.12 } };
+  L3.scene.aspectratio = { x: 1.5, y: 1.1, z: 0.6 };
+  p3Plot(el, tr, L3, "sec3" + m);
+  const top = ser.slice(-3).reverse(), bot = ser.slice(0, 3), lab = (x) => `<b>${esc(x.k)}</b> <span class="${cls(x.z[x.z.length - 1])}">${x.z[x.z.length - 1] > 0 ? "+" : ""}${num(x.z[x.z.length - 1], 1)}%</span>`;
+  $("#sec3n").innerHTML = `Terkuat: ${top.map(lab).join(" · ")} — terlemah: ${bot.map(lab).join(" · ")}. ${m === "mom" ? "Momentum = return 3 bulan sektor dikurangi rata-rata semua sektor; gelombang naik-turun memperlihatkan giliran sektor yang memimpin." : `Kinerja relatif sejak ${hd[t0]} dibanding rata-rata semua sektor (bobot sama).`} Indeks sektor = rata-rata return saham likuid di sektor itu (bobot sama), harga tanpa dividen. Pita paling belakang = pemimpin saat ini.`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-sec3]"); if (!b || S.view !== "mkt") return; store.set("sec3", b.dataset.sec3); $$("[data-sec3]").forEach((x) => x.classList.toggle("on", x === b)); sec3Draw(); });
+
+/* ---- F6 MAP: peta pasar 3D (kotak per saham, tinggi & warna = metrik warna yang dipilih) ---- */
+const MAPZ = { chg: "Perubahan hari ini (%)", w1: "Return 1 minggu (%)", m1: "Return 1 bulan (%)", m3: "Return 3 bulan (%)", flow: "Flow 5H vs normal (%)", skor: "Skor model − 50", rt: "Skor rating − 55" };
+function map3Draw(el, secItems, cval, cscale, ctext, size) {
+  const W = 1000, H = 620, X = [], Y = [], Zs = [], I = [], J = [], K = [], IN = [], TX = [], TK = [], lab = { x: [], y: [], z: [], t: [] };
+  const F = [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+  const zmax = cscale * 150, box = (x0, y0, x1, y1, z1, it, tx, t) => { const b = X.length;
+    [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(([x, y]) => { X.push(x); Y.push(H - y); Zs.push(0); });
+    [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(([x, y]) => { X.push(x); Y.push(H - y); Zs.push(z1); });
+    for (let q = 0; q < 8; q++) { IN.push(it); TX.push(tx); } F.forEach(([a, b2, c2]) => { I.push(b + a); J.push(b + b2); K.push(b + c2); }); TK.push(t); };
+  squarify(secItems, 0, 0, W, H).forEach((r) => {
+    const tiles = r.i.arr.map((s) => ({ s, v: size(s) })).sort((a, b) => b.v - a.v), pad = 5; let zt = 0;
+    squarify(tiles, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2).forEach((q) => {
+      const s = q.i.s, v = cval(s), g = Math.min(1.2, Math.max(q.w, q.h) * 0.06);
+      const z = v == null ? 0.02 * cscale * 100 : Math.max(-zmax, Math.min(zmax, v * 100)) || 0.02 * cscale * 100;
+      if (z > zt) zt = z;
+      box(q.x + g, q.y + g, q.x + q.w - g, q.y + q.h - g, z, v == null ? 0 : Math.max(-1, Math.min(1, v / cscale)), `<b>${s.ticker}</b> ${esc(String(s.name || "").slice(0, 28))}<br>${esc(s.sector)}<br>${ctext(s)} · harga ${num(s.last)}`, s.ticker);
+    });
+    if (r.w > 60 && r.h > 40) { lab.x.push(r.x + r.w / 2); lab.y.push(H - r.y - 10); lab.z.push(Math.max(zt, 0) + cscale * 12); lab.t.push(r.i.name); }
+  });
+  const tr = [{ type: "mesh3d", x: X, y: Y, z: Zs, i: I, j: J, k: K, intensity: IN, intensitymode: "vertex", cmin: -1, cmax: 1, showscale: false, flatshading: true,
+      colorscale: [[0, "rgb(205,46,54)"], [0.5, "rgb(40,40,40)"], [1, "rgb(24,150,72)"]], text: TX, hovertemplate: "%{text}<extra></extra>",
+      lighting: { ambient: 0.62, diffuse: 0.75, specular: 0.05, roughness: 0.95, fresnel: 0.05 }, lightposition: { x: 800, y: -1500, z: 3000 } },
+    { type: "scatter3d", mode: "text", x: lab.x, y: lab.y, z: lab.z, text: lab.t, textfont: { size: 11, color: "#F2F2F2", family: "JetBrains Mono, monospace" }, hoverinfo: "skip" }];
+  const hid = { visible: false, showbackground: false, showgrid: false, zeroline: false };
+  const L = p3Layout(["", "", MAPZ[S.mapColor] || "", hid, hid, { title: { text: MAPZ[S.mapColor] || "", font: { size: 10, color: "#8c8c8c" } }, showbackground: false, gridcolor: "#1a1a1a" }], { showlegend: false });
+  L.scene.aspectmode = "manual"; L.scene.aspectratio = { x: 1.6, y: (1.6 * H) / W, z: 0.45 };
+  L.scene.camera = { eye: { x: 0.15, y: -1.45, z: 1.05 }, center: { x: 0, y: 0.05, z: -0.15 } };
+  p3Plot(el, tr, L, "map", (p) => { const n = p.pointNumber; const t = n != null ? TK[Math.floor(n / 8)] : null; if (t) openDetail(t, true); });
 }
 
 /* ================= F2 RATING · peringkat kualitas semua saham ================= */
@@ -643,7 +820,7 @@ function rtRender(root) {
       <div class="panel"><h3>Cara Hitung</h3><div class="pb small">Skor 0–100 dari 6 pilar: kesehatan neraca 25%, profitabilitas 25%, pertumbuhan (CAGR pendapatan & laba 3–4 th) 15%, kualitas laba 15%, stabilitas 10%, skala & likuiditas 10%. AAA ≥ 85 · AA ≥ 75 · A ≥ 65 · BBB ≥ 55 · BB ≥ 45 · B ≥ 35 · CCC &lt; 35. Rem mutlak: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas &gt; 3x → maks BB, FCF negatif 3 tahun → maks BBB, laporan &lt; 3 tahun → maks A. Rincian lengkap di <b data-view="help" style="cursor:pointer">HELP</b>.
         <div class="note">Rating internal Dumbpamine untuk riset, bukan peringkat kredit dan bukan rekomendasi beli/jual.</div></div></div>
     </div></div>`;
-  rt3Draw();
+  p3Lazy($("#rt3d"), rt3Draw);
 }
 document.addEventListener("click", (e) => {
   if (S.view !== "rating") return;
@@ -841,14 +1018,19 @@ function pfMC3d(c, ok, R, W, cash, rf) {
     pin(Z.mv, "Volatilitas terendah", COL.s2), pin(Z.cal, "Calmar tertinggi", COL.s1), pin(Z.sh, "Sharpe tertinggi", "#F2F2F2"),
     pin(Z.cur, "Portofolio kamu", COL.brand, "diamond", 11),
   ];
-  p3Plot(el, traces, p3Layout(["Volatilitas / th (%)", "CAGR (%)", "Max drawdown (%)"]), "pf");
+  // batas efisien: urut volatilitas naik, simpan titik yang CAGR-nya mengalahkan semua titik lebih tenang
+  const fr = []; let mx = -Infinity;
+  Z.cloud.concat(Z.one, [Z.eqw]).slice().sort((a, b) => a.vol - b.vol).forEach((p) => { if (p.cagr > mx + 1e-4) { mx = p.cagr; fr.push(p); } });
+  if (fr.length >= 3) traces.splice(2, 0, { type: "scatter3d", mode: "lines", name: "Batas efisien", ...xyz(fr), customdata: fr.map(cd),
+    line: { color: "#F2F2F2", width: 5 }, hovertemplate: `<b>Batas efisien</b><br>${HT}<extra></extra>` });
+  p3Lazy(el, () => p3Plot(el, traces, p3Layout(["Volatilitas / th (%)", "CAGR (%)", "Max drawdown (%)"]), "pf"));
   S.pfMC = { tk, sh: Z.sh.w, cal: Z.cal.w, mv: Z.mv.w, eq: Z.eqw.w };
   const row = (lab, p, key, col) => `<tr><td><b style="color:${col}">◆</b> ${lab}</td><td class="r ${cls(p.cagr)}">${pct(p.cagr)}</td><td class="r">${pct(p.vol, 0).replace("+", "")}</td><td class="r down">${pct(p.mdd, 0)}</td>
     <td class="r ${ratioCls(p.sharpe, 1, 0)}">${num(p.sharpe, 2)}</td><td class="r ${ratioCls(p.calmar, 0.5, 0.2)}">${num(p.calmar, 2)}</td><td class="small">${wtxt(p.w, 6)}${key === "cur" && cash > 0.005 ? ` · kas ${num(cash * 100, 0)}%` : ""}</td>
     <td>${key !== "cur" ? `<button class="btn sm" data-pfmc="${key}" title="Ganti porsi portofolio dengan bobot ini">Pakai</button>` : ""}</td></tr>`;
   box.innerHTML = `<div class="tw" style="margin-top:8px"><table class="small"><thead><tr><th>Titik</th><th class="r">CAGR</th><th class="r">Vol</th><th class="r">Max DD</th><th class="r">Sharpe</th><th class="r">Calmar</th><th>Porsi</th><th></th></tr></thead><tbody>
     ${row("Portofolio kamu", Z.cur, "cur", COL.brand)}${row("Sharpe tertinggi", Z.sh, "sh", "#F2F2F2")}${row("Calmar tertinggi", Z.cal, "cal", COL.s1)}${row("Volatilitas terendah", Z.mv, "mv", COL.s2)}${row("Bobot sama", Z.eqw, "eq", "#8c8c8c")}</tbody></table></div>
-    <div class="note">Tiap titik biru = satu kombinasi porsi acak dari ${ok.length} saham ini (selalu 100% saham, tanpa kas), dihitung ulang dengan return harian ${num(Z.T / 252, 1)} tahun yang sama — makin terang makin tinggi Sharpe-nya. Kotak abu = 100% di satu saham. Yang dicari: titik di <b>atas</b> (CAGR tinggi), <b>kiri</b> (volatilitas rendah) dan <b>dangkal</b> (drawdown kecil).
+    <div class="note">Tiap titik biru = satu kombinasi porsi acak dari ${ok.length} saham ini (selalu 100% saham, tanpa kas), dihitung ulang dengan return harian ${num(Z.T / 252, 1)} tahun yang sama — makin terang makin tinggi Sharpe-nya. Kotak abu = 100% di satu saham. Garis putih = <b>batas efisien</b>: untuk tiap tingkat volatilitas, kombinasi dengan CAGR tertinggi (titik di bawah garis itu punya pilihan lain yang lebih baik dengan risiko sama). Yang dicari: titik di <b>atas</b> (CAGR tinggi), <b>kiri</b> (volatilitas rendah) dan <b>dangkal</b> (drawdown kecil).
     <span class="down">Titik "terbaik" dipilih dari data masa lalu, jadi hampir pasti terlihat lebih bagus daripada hasilnya nanti</span> — pakai untuk melihat trade-off risiko, bukan resep porsi. ${num(Z.M + ok.length + 1)} simulasi.</div>`;
 }
 /* DCF: permukaan harga wajar 3D (WACC × pertumbuhan 5 tahun) + bidang harga sekarang */
@@ -876,7 +1058,7 @@ function dcf3d(s, f) {
   ];
   const L = p3Layout(["WACC (%)", "Pertumbuhan 5 th (%)", "Harga wajar (Rp)", {}, {}, { range: [0, cap * 1.03] }], { showlegend: false });
   L.scene.camera = { eye: { x: 1.5, y: -1.45, z: 0.8 }, center: { x: 0, y: 0, z: -0.12 } };
-  p3Plot(el, traces, L, "dcf");
+  p3Lazy(el, () => p3Plot(el, traces, L, "dcf"));
 }
 function pfHelp() {
   return `<dl class="kv"><dt>Sharpe ratio</dt><dd>imbal hasil di atas bunga bebas risiko per satuan volatilitas. &gt; 1 bagus, 0,5–1 cukup, &lt; 0 kalah dari deposito.</dd>
@@ -1156,13 +1338,15 @@ function vHelp(root) {
   <div class="panel"><h3>Isi Terminal</h3><div class="pb">
     <div class="about"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#1E1E1E"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg>
       <div><b>DUMBPAMINE · IDX TERMINAL</b><div class="mut small">Terminal saham BEI dari Dumbpamine, satu keluarga dengan <a href="https://dumbpamine.github.io/Macro-Terminal/">Macro Terminal</a> (makro global & lintas aset).</div></div></div>
-    <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen.</p>
+    <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen. <b>Rotasi Sektor 3D</b>: kinerja relatif tiap sektor ±2 tahun (kumulatif atau momentum 3 bulan) sebagai pita 3D.</p>
     <h4>F2 · RATING — Rating kualitas saham</h4><p>Semua saham yang punya laporan keuangan, diberi Rating Kualitas Dumbpamine AAA–CCC; filter per rating, sektor & "layak investasi", urut per pilar, sebaran rating, rating vs risiko 12 bulan, rata-rata per sektor. Klik saham untuk rinciannya di tab FA. <b>Peta Saham 3D</b>: tiap saham jadi titik di ruang 3 sumbu yang bisa dipilih (preset kualitas, risiko & imbal hasil, kualitas vs harga, skor vs kejatuhan), warna = rating.</p>
     <h4>F3 · PORT — Portofolio & risiko</h4><p>Pilih saham dan porsinya, terminal menghitung dari harga harian ±5 tahun: CAGR, volatilitas, <b>Sharpe</b>, <b>Calmar</b>, Sortino, max drawdown, VaR 95%, beta vs IHSG, porsi risiko tiap saham, dan korelasi antarsaham. Tombol <i>risk parity</i> membagi porsi menurut kebalikan volatilitas. <b>Ruang Portofolio 3D</b>: ribuan kombinasi porsi acak dari saham yang sama (Monte Carlo) digambar di sumbu volatilitas × CAGR × max drawdown, lengkap dengan titik Sharpe & Calmar tertinggi dan volatilitas terendah.</p>
     <h4>F4 · SENT — Arah narasi</h4><p>Nada pemberitaan pasar per hari dan per topik (suku bunga, rupiah & asing, politik & kebijakan, komoditas, global, kinerja emiten). Skor dari kamus kata keuangan pada judul berita Google News & CNBC Indonesia. Gambaran suasana, bukan sinyal harga.</p>
     <h4>F5 · MAKRO — Suku bunga & tekanan politik</h4><p>BI Rate, Fed funds, selisihnya, inflasi vs sasaran (BIS); arah BI Rate 3 bulan dari 5 pendorong (inflasi, rupiah, arah Fed, selisih BI−Fed, arah BI) yang diuji mundur sejak 2008; proyeksi OECD & ekspektasi pasar untuk Fed; indeks tekanan politik & pasar 0–100 (rupiah, saham Indonesia vs pasar berkembang, volatilitas IHSG, nada & ketidakpastian berita politik).</p>
-    <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar (+ permukaan 3D WACC × pertumbuhan) · <b>CAPM</b> beta, biaya ekuitas & WACC · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
+    <h4>Halaman saham (ketik kodenya, mis. BBCA)</h4><p><b>GP</b> chart + money flow · <b>DES</b> profil · <b>FA</b> fundamental & valuasi relatif vs sektor · <b>INF</b> modal rata-rata pemegang & serapan · <b>FS</b> laporan keuangan · <b>EE</b> proyeksi 3 tahun · <b>DCF</b> harga wajar (+ permukaan 3D WACC × pertumbuhan) · <b>3D</b> beli & tahan (peluang untung per lama tahan), beta bergulir, struktur volatilitas · <b>CAPM</b> beta, biaya ekuitas & WACC · <b>QM</b> model risiko kuantitatif · <b>DVD</b> dividen · <b>CN</b> berita.</p>
     <h4>Rating Kualitas Dumbpamine (AAA–CCC)</h4><p>Rating internal kualitas fundamental, <b>bukan peringkat kredit</b> dan bukan rekomendasi. Skor 0–100 dari 6 pilar: kesehatan neraca 25% (utang/ekuitas, utang bersih/EBITDA, current ratio, ekuitas/aset), profitabilitas 25% (ROE, ROA, margin), pertumbuhan 15% (CAGR pendapatan & laba 3–4 tahun, dibatasi ±30%/th), kualitas laba 15% (arus kas vs laba, FCF positif, akrual), stabilitas 10%, skala & likuiditas 10%. Bank/keuangan memakai ekuitas/aset & profitabilitas berbobot lebih besar. Rem: ekuitas negatif → CCC, rugi 2 tahun → maks B, rugi tahun terakhir → maks BB, utang/ekuitas &gt; 3 → maks BB, FCF negatif 3 tahun → maks BBB, data &lt; 3 tahun → maks A.</p>
+    <h4>F6 · MAP — Heatmap</h4><p>Treemap per sektor (ukuran = nilai transaksi atau kapitalisasi, warna = perubahan/flow/skor/rating). Tombol <b>3D</b> mengubahnya jadi "kota" kotak: tinggi & warna = metrik warna yang dipilih, klik kotak untuk buka saham.</p>
+    <h4>Grafik 3D</h4><p>Seret untuk memutar, scroll/cubit untuk zoom, tombol <b>⤢ Layar penuh</b> di pojok kiri atas (Esc untuk keluar). Pustaka 3D baru diunduh saat grafik 3D pertama terlihat.</p>
     <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
     <h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split.</p>
   </div></div>
@@ -1219,19 +1403,21 @@ function vMap(root) {
   let list = pool().filter((s) => size(s) > 0);
   if (list.length > 350) list = list.sort((a, b) => size(b) - size(a)).slice(0, 350);
   const up = list.filter((s) => s.chg_pct > 0).length, dn = list.filter((s) => s.chg_pct < 0).length;
-  const H = Math.max(380, Math.min(window.innerHeight - 250, 900));
+  const H = Math.max(380, Math.min(window.innerHeight - 250, 900)), map3 = !!store.get("map3d", false);
   root.innerHTML = `<div class="panel"><h3>Heatmap Pasar <span class="fn">ukuran kotak = ${S.mapSize === "cap" && S.fund ? "kapitalisasi pasar" : "nilai transaksi rata-rata 20 hari"} · klik kotak untuk buka saham</span></h3><div class="pb">
     <div class="filters">${scopeBar()}</div>
     <div class="filters"><span class="mut small">Warna</span>${Object.entries(MAPC).map(([k, v]) => `<button data-mapc="${k}" class="${S.mapColor === k ? "on" : ""}">${v[0]}</button>`).join("")}
       <span class="mut small" style="margin-left:10px">Ukuran</span><button data-maps="val" class="${S.mapSize === "val" ? "on" : ""}">Nilai transaksi</button><button data-maps="cap" class="${S.mapSize === "cap" ? "on" : ""}">Kapitalisasi</button>
+      <span class="mut small" style="margin-left:10px">Tampilan</span><button data-map3="0" class="${!map3 ? "on" : ""}">2D</button><button data-map3="1" class="${map3 ? "on" : ""}">3D</button>
       <span class="heatlg">${[-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map((t) => `<i style="background:${heatCol(t)}">${S.mapColor === "rt" ? rtGrade(55 + t * cscale * 100) : S.mapColor === "skor" ? num(50 + t * cscale * 100) : S.mapColor === "flow" ? (t > 0 ? "+" : "") + num(t * cscale * 100) + "%" : pct(t * cscale, 0)}</i>`).join("")}</span></div>
-    <div class="heat" id="heat" style="height:${H}px"></div>
+    ${map3 ? `<div id="heat3d" class="p3d" style="height:${Math.max(460, H)}px"></div>` : `<div class="heat" id="heat" style="height:${H}px"></div>`}
     <div class="note">${list.length} saham · hari ini naik <span class="up">${up}</span> · turun <span class="down">${dn}</span> · tetap ${list.length - up - dn}.${S.mapColor === "flow" ? " Flow 5H = net flow 5 hari dibanding nilai transaksi normal 5 hari." : ""}${S.mapSize === "cap" && S.fund ? ` Kapitalisasi tersedia untuk ${list.length} saham (sumber: ${esc(S.fund.source || "Yahoo Finance")}).` : ""}</div>
   </div></div><div id="maptip" hidden></div>`;
-  const el = $("#heat"), W = el.clientWidth;
   const secs = {};
   list.forEach((s) => { (secs[s.sector] = secs[s.sector] || []).push(s); });
   const secItems = Object.entries(secs).map(([name, arr]) => ({ name, arr, v: arr.reduce((a, s) => a + size(s), 0) })).sort((a, b) => b.v - a.v);
+  if (map3) { map3Draw($("#heat3d"), secItems, cval, cscale, ctext, size); return; }
+  const el = $("#heat"), W = el.clientWidth;
   let html = "";
   squarify(secItems, 0, 0, W, H).forEach((r) => {
     const hd = r.w > 70 && r.h > 34 ? 14 : 0;
@@ -2545,6 +2731,14 @@ async function openDetail(t, push = true, tab = "gp") {
     $("#d-body").innerHTML = tabInf(s); infChart(s);
     return;
   }
+  if (tab === "d3") {
+    el.innerHTML = dHead(s) + `<div id="d-body"><span class="mut">Menyiapkan analisis 3D…</span></div>`;
+    el.scrollTop = 0;
+    const html = await tab3d(s);
+    if (S.ticker !== t || S.dtab !== tab) return;
+    $("#d-body").innerHTML = html; d3Draw();
+    return;
+  }
   if (tab === "capm") {
     el.innerHTML = dHead(s) + `<div id="d-body"><span class="mut">Menghitung CAPM…</span></div>`;
     el.scrollTop = 0;
@@ -2700,7 +2894,7 @@ function runCmd(raw) {
   }
   if (alias[a]) { closeDetail(false); go(alias[a]); if (location.hash === "#" + alias[a]) route(); return; }
   if (stock(a)) {
-    openDetail(a, true, { DES: "des", GP: "gp", G: "gp", FA: "fa", RV: "fa", DVD: "fa", DCF: "val", VAL: "val", CAPM: "capm", BETA: "capm", WACC: "capm", COE: "capm", FS: "fs", LK: "fs", LAPORAN: "fs", DVD: "dvd", DIVIDEN: "dvd", INF: "inf", CHIP: "inf", MODAL: "inf", QM: "qm", QUANT: "qm", MC: "qm", MONTE: "qm", GARCH: "qm", VOL: "qm", VAR: "qm", BETA: "qm", HMM: "qm", EE: "ee", PROYEKSI: "ee", FCST: "ee", FORECAST: "ee", CN: "cn", NEWS: "cn" }[b] || "gp"); return;
+    openDetail(a, true, { DES: "des", GP: "gp", G: "gp", FA: "fa", RV: "fa", DVD: "fa", DCF: "val", VAL: "val", CAPM: "capm", BETA: "capm", WACC: "capm", COE: "capm", FS: "fs", LK: "fs", LAPORAN: "fs", DVD: "dvd", DIVIDEN: "dvd", INF: "inf", CHIP: "inf", MODAL: "inf", QM: "qm", QUANT: "qm", MC: "qm", MONTE: "qm", GARCH: "qm", VOL: "qm", VAR: "qm", HMM: "qm", "3D": "d3", D3: "d3", TAHAN: "d3", HOLD: "d3", EE: "ee", PROYEKSI: "ee", FCST: "ee", FORECAST: "ee", CN: "cn", NEWS: "cn" }[b] || "gp"); return;
   }
   toast("Perintah tidak dikenal: " + a);
 }
@@ -2711,6 +2905,7 @@ document.addEventListener("click", (e) => {
   const dt = e.target.closest("[data-dtab]"); if (dt && S.ticker) { openDetail(S.ticker, true, dt.dataset.dtab); return; }
   const mc = e.target.closest("[data-mapc]"); if (mc) { S.mapColor = mc.dataset.mapc; renderView(true); return; }
   const ms = e.target.closest("[data-maps]"); if (ms) { S.mapSize = ms.dataset.maps; renderView(true); return; }
+  const m3 = e.target.closest("[data-map3]"); if (m3) { store.set("map3d", m3.dataset.map3 === "1"); renderView(true); return; }
   const ff = e.target.closest("[data-fsfr]"); if (ff && S.ticker) { S.fsfr = ff.dataset.fsfr; openDetail(S.ticker, false, "fs"); return; }
   if (e.target.closest("#e-reset") && S.ticker) { const o = store.get("fc", {}); delete o[S.ticker]; store.set("fc", o); openDetail(S.ticker, false, "ee"); return; }
   if (e.target.closest("#v-reset") && S.ticker) { store.set("val", {}); ["valg", "valcoe", "valw"].forEach((k) => { const g = store.get(k, {}); delete g[S.ticker]; store.set(k, g); }); openDetail(S.ticker, false, "val"); return; }

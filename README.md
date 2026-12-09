@@ -288,6 +288,12 @@ Tiga grafik 3D (Plotly gl3d 4.3.1, MIT, di `site/vendor/` dan baru diunduh saat 
 - **F3 PORT · Ruang Portofolio 3D** — Monte Carlo ±600–2.500 kombinasi porsi acak (selalu 100% saham) dari return harian yang sama dengan simulasi portofolio: volatilitas × CAGR × max drawdown, warna = Sharpe. Ditandai: portofolio kamu, Sharpe tertinggi, Calmar tertinggi, volatilitas terendah, plus tombol "Pakai". Titik terbaik dipilih in-sample, jadi cenderung terlalu optimistis.
 - **Tab DCF · Permukaan harga wajar** — harga wajar DCF untuk WACC ±4% × pertumbuhan 5 tahun ±6% (terminal tetap), bidang harga sekarang dan garis potongnya.
 
+### Tambahan v0.39
+- **Tab 3D di halaman saham** (`BBCA 3D`), dihitung di browser dari `site/data/px/`: (1) beli & tahan — return total atau per tahun untuk tiap tanggal beli × lama tahan 3/6/12/18/24/36 bulan, plus tabel peluang untung, median, terburuk/terbaik per lama tahan dan peluang untung IHSG pada periode sama; (2) beta bergulir vs IHSG (jendela 3/6/12/24 bulan, return harian log) dengan bidang β = 1; (3) volatilitas realisasi tahunan jendela 2 minggu–12 bulan + persentil vs histori & rasio vs IHSG. Harga tanpa dividen.
+- **F1 MKT · Rotasi Sektor 3D** — indeks sektor dari `market.sectsent` (rata-rata return saham likuid per sektor), dibanding rata-rata semua sektor: kumulatif ±2 tahun atau momentum 3 bulan.
+- **F6 MAP · tampilan 3D** — treemap yang sama (squarify) dibangun jadi kotak `mesh3d`; tinggi & warna = metrik warna yang dipilih.
+- PORT: garis batas efisien (titik dengan CAGR tertinggi untuk tiap tingkat volatilitas). Semua grafik 3D: tombol layar penuh, dimuat saat terlihat (IntersectionObserver).
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.
