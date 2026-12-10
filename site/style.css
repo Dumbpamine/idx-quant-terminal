@@ -447,3 +447,4 @@ footer .ft-brand{color:var(--wm);font-weight:700;letter-spacing:2px}
 .p3fs:hover{border-color:var(--brand,#FF0B0B);color:#F2F2F2}
 .p3d.p3full{position:fixed!important;inset:0;width:100vw!important;height:100vh!important;height:100dvh!important;z-index:9999;margin:0;border:0}
 body.p3lock{overflow:hidden}
+.flownote{font-size:11px;color:#d9a441;border:1px solid #3a2c10;background:#140f05;padding:5px 8px;margin:0 0 8px;line-height:1.45}

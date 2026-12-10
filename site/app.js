@@ -144,7 +144,7 @@ function renderChrome() {
   $("#tickers").innerHTML = S.d.stocks.map((s) => `<option value="${s.ticker}">${esc(s.name)}</option>`).join("");
   const banner = [];
   if (m.mode === "demo") banner.push(`<div class="demo-bar"><b>MODE DEMO — DATA SIMULASI, BUKAN HARGA PASAR.</b> Semua angka, sinyal & berita di pratinjau ini dibangkitkan acak untuk menguji tampilan. Deploy ke GitHub (lihat README) untuk data live otomatis.</div>`);
-  (m.warnings || []).forEach((w) => banner.push(`<div class="warn-bar">⚠ ${esc(w)}</div>`));
+  (m.warnings || []).filter((w) => !/foreign flow/i.test(w)).forEach((w) => banner.push(`<div class="warn-bar">⚠ ${esc(w)}</div>`));
   $("#banner").innerHTML = banner.join("");
   const items = S.d.stocks.filter((s) => s.signal !== "AVOID").sort((a, b) => (b.flow.value || 0) - (a.flow.value || 0)).slice(0, 40)
     .map((s) => `<span data-t="${s.ticker}"><b>${s.ticker}</b>${num(s.last)} <i class="${cls(s.chg_pct)}">${pct(s.chg_pct)}</i></span>`).join("");
@@ -267,7 +267,7 @@ function vMkt(root) {
       </div></div>
     </div>
     <div class="stack">
-      <div class="panel"><h3>Rotasi Sektor · Net Flow 5H <span class="fn">estimasi Rp</span></h3><div class="pb">
+      <div class="panel"><h3>Rotasi Sektor · Net Flow 5H <span class="fn">estimasi Rp</span></h3><div class="pb">${flowNote()}
         <div class="heat">${m.sectors.map((s) => {
           const a = Math.min(1, Math.abs(s.nf5) / maxSec);
           const bg = s.nf5 >= 0 ? `rgba(30,150,80,${0.15 + a * 0.6})` : `rgba(210,50,60,${0.15 + a * 0.6})`;
@@ -500,6 +500,10 @@ document.addEventListener("change", (e) => {
   store.set("capm", { ...store.get("capm", {}), [m]: v });
   const y = $("#detail").scrollTop; openDetail(S.ticker, false, "capm").then(() => { $("#detail").scrollTop = y; });
 });
+/* catatan sumber data flow: ditampilkan di panel inflow/outflow, bukan di banner atas */
+const flowNote = () => { const w = ((S.d && S.d.meta && S.d.meta.warnings) || []).find((x) => /foreign flow/i.test(x));
+  return w ? `<div class="flownote">⚠ Data beli/jual asing BEI tidak bisa diakses — inflow/outflow di sini <b>estimasi dari harga & volume (OHLCV)</b>, bukan data broker.</div>` : ""; };
+
 /* ================= Grafik 3D (Plotly gl3d, baru diunduh saat grafik 3D pertama dibuka) ================= */
 let PLOTLY_P = null;
 function loadPlotly() {
@@ -2776,7 +2780,7 @@ async function openDetail(t, push = true, tab = "gp") {
       <div class="panel"><h3>Berita Terkait</h3><div class="pb">${S.d.news.filter((x) => x.tickers.includes(t)).slice(0, 8).map(newsItem).join("") || `<span class="mut">Tidak ada berita 14 hari terakhir.</span>`}</div></div>
     </div>
     <div class="stack">
-      <div class="panel"><h3>Money Flow <span class="fn ${fcol}">${esc(fl.status)}</span></h3><div class="pb">
+      <div class="panel"><h3>Money Flow <span class="fn ${fcol}">${esc(fl.status)}</span></h3><div class="pb">${flowNote()}
         <div class="tiles" style="grid-template-columns:repeat(3,1fr)">${[["1 hari", fl.nf1], ["5 hari", fl.nf5], ["20 hari", fl.nf20]].map(([l, v]) => `<div class="tile"><div class="l">Net flow ${l}</div><div class="v ${cls(v)}">${rp(v)}</div></div>`).join("")}</div>
         <div class="callout" style="margin:8px 0">${ftxt}</div>
         <dl class="kv small">
