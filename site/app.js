@@ -145,6 +145,9 @@ function renderChrome() {
   const banner = [];
   if (m.mode === "demo") banner.push(`<div class="demo-bar"><b>MODE DEMO — DATA SIMULASI, BUKAN HARGA PASAR.</b> Semua angka, sinyal & berita di pratinjau ini dibangkitkan acak untuk menguji tampilan. Deploy ke GitHub (lihat README) untuk data live otomatis.</div>`);
   (m.warnings || []).filter((w) => !/foreign flow/i.test(w)).forEach((w) => banner.push(`<div class="warn-bar">⚠ ${esc(w)}</div>`));
+  // tab yang terbuka sejak sebelum deploy masih memakai kode lama: tawarkan muat ulang saat versi data berganti
+  S.bootVer = S.bootVer || m.version;
+  if (m.version && S.bootVer && m.version !== S.bootVer) banner.push(`<div class="warn-bar upd-bar" data-reload="1" style="cursor:pointer">↻ Terminal versi ${esc(m.version)} sudah tersedia — <b>klik di sini untuk memuat ulang</b>.</div>`);
   $("#banner").innerHTML = banner.join("");
   const items = S.d.stocks.filter((s) => s.signal !== "AVOID").sort((a, b) => (b.flow.value || 0) - (a.flow.value || 0)).slice(0, 40)
     .map((s) => `<span data-t="${s.ticker}"><b>${s.ticker}</b>${num(s.last)} <i class="${cls(s.chg_pct)}">${pct(s.chg_pct)}</i></span>`).join("");
@@ -2894,6 +2897,7 @@ ${JSON.stringify(ctx)}`;
   };
 }
 
+document.addEventListener("click", (e) => { if (e.target.closest("[data-reload]")) location.reload(); });
 /* ---------------- command line & events ---------------- */
 function runCmd(raw) {
   if (!S.d) return;

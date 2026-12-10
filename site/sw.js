@@ -1,5 +1,5 @@
 /* Service worker: app shell cache-first, data network-first (offline tetap tampil data terakhir). */
-const CACHE = "idxq-v50";
+const CACHE = "idxq-v51";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "vendor/lightweight-charts.standalone.production.js", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/favicon-32.png", "icons/apple-touch-icon.png"];
 
@@ -22,7 +22,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   // shell: network-first (selalu versi terbaru), cache hanya untuk offline
-  e.respondWith(fetch(e.request).then((r) => {
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then((r) => {   // no-cache: selalu cek ke server (304 kalau tidak berubah), jangan pakai cache HTTP 10 menit
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return r;
   }).catch(() => caches.match(e.request)));
