@@ -294,6 +294,9 @@ Tiga grafik 3D (Plotly gl3d 4.3.1, MIT, di `site/vendor/` dan baru diunduh saat 
 - **F6 MAP · tampilan 3D** — treemap yang sama (squarify) dibangun jadi kotak `mesh3d`; tinggi & warna = metrik warna yang dipilih.
 - PORT: garis batas efisien (titik dengan CAGR tertinggi untuk tiap tingkat volatilitas). Semua grafik 3D: tombol layar penuh, dimuat saat terlihat (IntersectionObserver).
 
+### Mode pemilik (v0.39.2)
+JURNAL & TRACK hanya tampil di perangkat yang sudah menjalankan perintah `PEMILIK <kode>` (kode tidak disimpan di repo, hanya hash SHA-256-nya; status disimpan di localStorage perangkat itu; `PEMILIK OFF` mematikan). Ini hanya menyembunyikan menu — situs statis dan repo publik, jadi bukan pengaman. Isi jurnal memang hanya ada di browser tempat ia dicatat; `track/idx.json` (track record model) tetap publik di repo.
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.

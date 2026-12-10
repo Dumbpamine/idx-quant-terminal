@@ -150,8 +150,7 @@ function renderChrome() {
     .map((s) => `<span data-t="${s.ticker}"><b>${s.ticker}</b>${num(s.last)} <i class="${cls(s.chg_pct)}">${pct(s.chg_pct)}</i></span>`).join("");
   const ih = S.d.market.ihsg;
   $("#tape").innerHTML = `<span><b>IHSG</b>${num(ih.last, 2)} <i class="${cls(ih.chg_pct)}">${pct(ih.chg_pct, 2)}</i></span>` + items + items;
-  $("#nav").innerHTML = VIEWS.map(([id, k, code, lab]) =>
-    `<button data-view="${id}" class="${S.view === id ? "on" : ""}" title="${lab} (${k})"><span class="k">${k}</span>${code}</button>`).join("");
+  renderNav();
   { const on = $("#nav button.on"); if (on) { const n = $("#nav"), l = on.offsetLeft - n.offsetLeft, r = l + on.offsetWidth;
       if (l < n.scrollLeft || r > n.scrollLeft + n.clientWidth) n.scrollLeft = Math.max(0, l - 24); } }
   tick();
@@ -187,6 +186,23 @@ function sessionLabel(w) {
 }
 
 /* ---------------- routing ---------------- */
+/* Mode pemilik: JURNAL & TRACK hanya tampil di perangkat yang sudah diaktifkan dengan kode pemilik.
+   Ini hanya menyembunyikan menu (situs statis & repo publik) — isi jurnal sendiri memang hanya ada di browser tempat ia dicatat. */
+const PRIV_VIEWS = ["jrnl", "trk"], OWNER_H = "ba0ece284068158d20662c751bad09f4b7658d0436f51b6df2f87280ce6bfb3d";
+const isOwner = () => !!store.get("owner", false);
+const views = () => VIEWS.filter((v) => isOwner() || !PRIV_VIEWS.includes(v[0]));
+async function ownerCmd(code) {
+  if (!code || code === "OFF" || code === "KELUAR") { store.set("owner", false); toast("Mode pemilik dimatikan di perangkat ini — JURNAL & TRACK disembunyikan."); if (PRIV_VIEWS.includes(S.view)) go("mkt"); renderNav(); return; }
+  let hx = "";
+  try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)); hx = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); } catch { toast("Browser ini tidak mendukung verifikasi kode."); return; }
+  if (hx !== OWNER_H) { toast("Kode pemilik salah."); return; }
+  store.set("owner", true); toast("Mode pemilik aktif di perangkat ini — JURNAL & TRACK tampil."); renderNav();
+}
+
+function renderNav() {
+  $("#nav").innerHTML = views().map(([id, k, code, lab]) =>
+    `<button data-view="${id}" class="${S.view === id ? "on" : ""}" title="${lab} (${k})"><span class="k">${k}</span>${code}</button>`).join("");
+}
 function route() {
   const h = location.hash.replace("#", "");
   if (h.startsWith("t-")) {
@@ -194,7 +210,8 @@ function route() {
     if (stock(t)) { if (!$("#view").innerHTML) renderView(); const tb = (tab || "").toLowerCase() === "mc" ? "qm" : (tab || "").toLowerCase(); openDetail(t, false, DTABS.some((x) => x[0] === tb) ? tb : "gp"); return; }
   }
   closeDetail(false);
-  S.view = VIEWS.some((v) => v[0] === h) ? h : S.view || "mkt";
+  if (PRIV_VIEWS.includes(h) && !isOwner()) { history.replaceState(null, "", "#mkt"); S.view = "mkt"; renderView(); return; }
+  S.view = views().some((v) => v[0] === h) ? h : PRIV_VIEWS.includes(S.view) && !isOwner() ? "mkt" : S.view || "mkt";
   renderView();
 }
 function go(view) { location.hash = view; }
@@ -1352,7 +1369,7 @@ function vHelp(root) {
     <h4>F6 · MAP — Heatmap</h4><p>Treemap per sektor (ukuran = nilai transaksi atau kapitalisasi, warna = perubahan/flow/skor/rating). Tombol <b>3D</b> mengubahnya jadi "kota" kotak: tinggi & warna = metrik warna yang dipilih, klik kotak untuk buka saham.</p>
     <h4>Grafik 3D</h4><p>Seret untuk memutar, scroll/cubit untuk zoom, tombol <b>⤢ Layar penuh</b> di pojok kiri atas (Esc untuk keluar). Pustaka 3D baru diunduh saat grafik 3D pertama terlihat.</p>
     <h4>Money flow</h4><p>Diestimasi dari harga & volume harian (posisi close dalam rentang harian × nilai transaksi), CMF-20, MFI-14, OBV. Status AKUMULASI bila CMF &gt; 0,05, net flow 20 hari &gt; 0 dan OBV naik; DISTRIBUSI kebalikannya. Bukan data broker summary.</p>
-    <h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split.</p>
+    ${isOwner() ? `<h4>JRNL · TRK · KALENDER</h4><p>Jurnal posisi riil kamu (disimpan di browser), track record live model momentum yang dicatat otomatis tiap hari, dan kalender ex-dividen / rilis laporan / stock split. Mode pemilik aktif di perangkat ini — ketik <b>PEMILIK OFF</b> untuk menyembunyikan JURNAL & TRACK lagi.</p>` : `<h4>KALENDER</h4><p>Kalender ex-dividen / rilis laporan / stock split.</p>`}
   </div></div>
   <div class="stack">
     <div class="panel"><h3>Aturan BEI yang Dipakai</h3><div class="pb">
@@ -1364,8 +1381,8 @@ function vHelp(root) {
       ${d.meta.universe ? `<dt>Universe</dt><dd>${d.meta.universe.total} saham BEI · ${d.meta.universe.liquid} likuid (dinilai model)</dd><dt>Refresh harga</dt><dd>${esc(d.meta.universe.refresh || "")}</dd>` : ""}<dt>Dibuat</dt><dd>${esc(d.meta.generated_at)}</dd><dt>Versi</dt><dd>${esc(d.meta.version)}</dd><dt>Chart</dt><dd><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></dd></dl>
       <p class="note">Update otomatis via GitHub Actions tiap ±30 menit saat jam bursa + final setelah penutupan. Halaman mengecek data baru tiap 5 menit.</p></div></div>
     <div class="panel"><h3>Shortcut</h3><div class="pb small"><dl class="kv"><dt>F1 – F6</dt><dd>Pasar · Rating · Portofolio · Narasi · Makro · Heatmap</dd><dt>/</dt><dd>fokus command line</dd><dt>BBCA &lt;Enter&gt;</dt><dd>buka halaman saham (chart & money flow)</dd>
-      <dt>BBCA FA · FS · EE · DCF · CAPM · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>RATING · PORT · SENT · MAKRO · MAP · JRNL · TRK · EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
-      <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio & jurnal disimpan di browser ini saja.</p></div></div>
+      <dt>BBCA FA · FS · EE · DCF · CAPM · DVD · INF · QM · CN</dt><dd>buka tab saham tertentu</dd><dt>RATING · PORT · SENT · MAKRO · MAP · ${isOwner() ? "JRNL · TRK · " : ""}EVTS · UPD</dt><dd>buka fungsi</dd><dt>Esc</dt><dd>tutup halaman saham</dd></dl>
+      <p class="note">Gaya Bloomberg juga diterima: <b>BBCA &lt;Equity&gt; DES &lt;GO&gt;</b>. Portofolio${isOwner() ? " & jurnal" : ""} disimpan di browser ini saja.</p></div></div>
     <div class="callout red">Bukan rekomendasi investasi. Model kuantitatif bisa salah, terutama saat rezim berubah, saham digoreng, atau ada aksi korporasi. Selalu cek ulang sebelum order dan pakai manajemen risiko.</div>
   </div></div>`;
 }
@@ -2717,7 +2734,7 @@ const dHead = (s) => `
     <button class="close" data-close>✕ ESC</button></div>
   <div class="dtabs">${DTABS.map(([id, code, lab]) => `<button data-dtab="${id}" class="${S.dtab === id ? "on" : ""}" title="${lab}"><b>${code}</b> <span class="hide-m">${lab}</span></button>`).join("")}
     <span class="mut small hide-m" style="margin-left:auto">perintah: <b>${s.ticker} FA</b> · <b>${s.ticker} FS</b> · <b>${s.ticker} DCF</b></span>
-    <button class="btn sm" data-dport="${s.ticker}" title="Tambahkan ke simulasi portofolio (PORT)">+ Portofolio</button><button class="btn sm" data-djr="${s.ticker}" title="Catat pembelian di jurnal">+ Jurnal</button></div>`;
+    <button class="btn sm" data-dport="${s.ticker}" title="Tambahkan ke simulasi portofolio (PORT)">+ Portofolio</button>${isOwner() ? `<button class="btn sm" data-djr="${s.ticker}" title="Catat pembelian di jurnal">+ Jurnal</button>` : ""}</div>`;
 async function openDetail(t, push = true, tab = "gp") {
   if (tab === "mc") tab = "qm";
   const s = stock(t); if (!s) { toast("Ticker tidak ditemukan: " + t); return; }
@@ -2885,14 +2902,15 @@ function runCmd(raw) {
   const toks = v.replace(/[<>,]/g, " ").split(/\s+/).filter((x) => x && !["EQUITY", "IJ", "GO"].includes(x));
   const [a, b, c] = toks;
   if (!a) return;
-  if (stock(a) && (b === "JRNL" || b === "BUY" || b === "BELI")) { S.jpre = a; closeDetail(false); go("jrnl"); if (location.hash === "#jrnl") route(); return; }
+  if (a === "PEMILIK" || a === "OWNER") { ownerCmd(b); return; }
+  if (stock(a) && (b === "JRNL" || b === "BUY" || b === "BELI") && isOwner()) { S.jpre = a; closeDetail(false); go("jrnl"); if (location.hash === "#jrnl") route(); return; }
   const alias = { UPD: "upd", UPDATE: "upd", CHANGELOG: "upd", RIWAYAT: "upd", VERSI: "upd", TRK: "trk", TRACK: "trk", PAPER: "trk", EVTS: "evts", KALENDER: "evts", CACS: "evts", DVD: "evts",
     JRNL: "jrnl", JURNAL: "jrnl", TRADE: "jrnl", TRADES: "jrnl", MAP: "map", IMAP: "map", HEATMAP: "map", MKT: "mkt", PASAR: "mkt", PORT: "porto", PORTO: "porto", RISK: "porto", RISIKO: "porto",
     NEWS: "news", BERITA: "news", SENT: "news", SENTIMEN: "news", NARASI: "news", HELP: "help", METODE: "help", BANTUAN: "help",
     RATING: "rating", RT: "rating", PERINGKAT: "rating", MAKRO: "makro", MACRO: "makro", POLITIK: "makro", RATE: "makro", BIRATE: "makro", SUKU: "makro", ECO: "makro" };
   const gone = ["FLOW", "SIG", "SIGNAL", "SINYAL", "BT", "BTEST", "BACKTEST", "W", "WATCH", "WL", "ALRT", "ALERT", "EQS", "SCREEN", "SCREENER", "SCR", "LP", "PANEL", "PAD", "LAUNCHPAD", "COMP", "CORR", "BANDING", "SEKTOR", "SECT", "PELUANG", "PROB", "FEAR"];
   if (gone.includes(a)) { toast(`Fungsi ${a} sudah dihapus. Money flow ada di halaman tiap saham (ketik kodenya, mis. BBCA).`); return; }
-  if (alias[a] && !VIEWS.some((x) => x[0] === alias[a])) { toast("Fungsi " + a + " belum tersedia"); return; }
+  if (alias[a] && !views().some((x) => x[0] === alias[a])) { toast("Fungsi " + a + " belum tersedia"); return; }
   if (a === "PORT" && b) {
     const eq = parseFloat(b.replace(/\./g, "")); if (eq > 0) { store.set("port", Object.assign(store.get("port", {}), { equity: eq })); }
   }
@@ -2943,7 +2961,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (!$("#detail").hidden) closeDetail(); else document.activeElement.blur(); return; }
   const fk = /^F([1-9]|10)$/.exec(e.key);
   const nk = !inInput && /^[0-9]$/.test(e.key) ? (+e.key || 10) : null;
-  if (fk || nk) { e.preventDefault(); closeDetail(false); const fv = VIEWS.find((v) => v[1] === "F" + (fk ? +fk[1] : nk)); if (fv) go(fv[0]); return; }
+  if (fk || nk) { e.preventDefault(); closeDetail(false); const fv = views().find((v) => v[1] === "F" + (fk ? +fk[1] : nk)); if (fv) go(fv[0]); return; }
   if (e.key === "/" && !inInput) { e.preventDefault(); $("#cmd").focus(); }
   if (S.view === "jrnl" && !inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); jrUndo(); }
 });
@@ -2990,7 +3008,7 @@ document.addEventListener("input", (e) => {
 
 /* ---------------- boot ---------------- */
 S.view = (location.hash.replace("#", "") || "mkt");
-if (!VIEWS.some((v) => v[0] === S.view)) S.view = "mkt";
+if (!views().some((v) => v[0] === S.view)) S.view = "mkt";
 let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.d && S.view === "map" && $("#detail").hidden) renderView(true); }, 200); });
 load(true);
 setInterval(tick, 1000);
