@@ -2914,13 +2914,15 @@ function kseiBox(t, K) {
   const bars = h.map((v, i) => { if (v == null) return ""; const y = hi > lo ? H - 6 - ((v - lo) / (hi - lo)) * (H - 14) : H / 2; return `<rect x="${(i * bw + 1).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(H - y).toFixed(1)}" fill="${i === n - 1 ? COL.brand : "#3a3a3a"}"><title>${esc(ds[i] || "")}: asing ${num(v, 2)}%</title></rect>`; }).join("");
   const rows = (K.types || []).map((k, i) => [K.lab[k] || k, x.l[i] || 0, x.a[i] || 0]).filter((r) => r[1] + r[2] >= 0.3).sort((a, b) => b[1] + b[2] - (a[1] + a[2]));
   const mx = Math.max(1, ...rows.map((r) => Math.max(r[1], r[2])));
-  return `<div class="tiles" style="grid-template-columns:repeat(4,1fr)"><div class="tile"><div class="l">Asing</div><div class="v">${num(x.f, 1)}%</div><div class="small mut">lokal ${num(100 - x.f, 1)}%</div></div>
+  const cv = x.cv != null && x.cv < 0.97 && x.cv > 0.05 ? Math.min(1, x.cv) : null;
+  return `<div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))"><div class="tile"><div class="l">Asing${cv ? " (porsi publik)" : ""}</div><div class="v">${num(x.f, 1)}%</div><div class="small mut">${cv ? `= ${num(x.f * cv, 1)}% dari total lembar` : `lokal ${num(100 - x.f, 1)}%`}</div></div>
     ${[[1, "1 bln"], [3, "3 bln"], [12, "12 bln"]].map(([k, l]) => { const v = ch(k); return `<div class="tile"><div class="l">Perubahan ${l}</div><div class="v ${cls(v)}" style="font-size:15px">${pp(v)}</div></div>`; }).join("")}</div>
+    ${cv ? `<div class="callout" style="margin:6px 0">Rincian KSEI untuk ${t} hanya mencakup <b>${num(cv * 100, 1)}%</b> lembar saham. Sisanya ±${num((1 - cv) * 100, 0)}% tidak dirinci di file ini — umumnya pemegang saham pengendali. Persentase di bawah adalah komposisi <b>porsi publik</b> tersebut.</div>` : ""}
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;margin-top:6px" preserveAspectRatio="none">${bars}</svg>
     <div class="mut small" style="display:flex;justify-content:space-between"><span>${esc(mlab(ds[0] || ""))}</span><span>porsi asing per akhir bulan</span><span>${esc(mlab(ds[n - 1] || ""))}</span></div>
     <table class="small" style="margin-top:6px"><thead><tr><th>Tipe investor</th><th class="r">Lokal</th><th></th><th class="r">Asing</th><th></th></tr></thead><tbody>
     ${rows.map(([l, a, b]) => `<tr><td>${esc(l)}</td><td class="r">${num(a, 1)}%</td><td style="width:22%"><div class="kbar" style="width:${(a / mx) * 100}%"></div></td><td class="r">${num(b, 1)}%</td><td style="width:22%"><div class="kbar as" style="width:${(b / mx) * 100}%"></div></td></tr>`).join("")}</tbody></table>
-    <div class="note">Persen dari jumlah lembar yang tercatat di KSEI per ${esc(K.asof || "")} (${esc(K.src || "KSEI")}). Data bulanan, jadi tidak menangkap jual-beli harian; kenaikan porsi asing beberapa bulan berturut-turut = akumulasi asing. "Korporasi" umumnya berisi pemegang saham pengendali.</div>`;
+    <div class="note">Persen dari jumlah lembar yang dirinci KSEI per ${esc(K.asof || "")} (${esc(K.src || "KSEI")}). Data bulanan, jadi tidak menangkap jual-beli harian; kenaikan porsi asing beberapa bulan berturut-turut = akumulasi asing.</div>`;
 }
 function fundSummary(s, f) {     // ringkasan singkat untuk halaman saham (detail di FA / FS / DCF)
   if (!f) return `<span class="mut">Data fundamental belum tersedia untuk ${s.ticker}.</span>`;
