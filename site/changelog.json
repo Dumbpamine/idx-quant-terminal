@@ -2,6 +2,20 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.41",
+   "d": "2026-12-11",
+   "t": "Label alfa CAPM, chart garis, grafik kuantitatif",
+   "k": "fitur",
+   "x": [
+    "Label alfa CAPM otomatis (α+ / α−) di halaman saham dan F2 RATING (kolom Alfa + filter): dihitung ulang tiap pembaruan data dari 2 tahun return mingguan termasuk dividen, rf = yield SBN 10 tahun terbaru",
+    "Tab CAPM menampilkan hasil otomatis di atas dan menandai bila asumsi manual sedang dipakai",
+    "Chart IHSG tanpa garis MA; chart saham jadi garis harga penutupan (tanpa candle, VWAP & volume)",
+    "Grafik baru: F1 MKT — drawdown IHSG, volatilitas IHSG 60 hari, indeks sentimen BEI 2 tahun; halaman saham — kinerja vs IHSG, drawdown & volatilitas 60 hari (1/3/5 tahun)",
+    "Monte Carlo QM tanpa garis TP1/TP2/SL; diganti tabel peluang naik/turun 5–20% di akhir horizon",
+    "Ringkasan QM lebih sederhana: tiap model 'Sekarang: …' + 'Kondisi terbaik: …'"
+   ]
+  },
+  {
    "v": "0.40.2",
    "d": "2026-12-11",
    "t": "Kandidat indeks lebih ketat + label HSC",

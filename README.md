@@ -304,6 +304,12 @@ JURNAL & TRACK hanya tampil di perangkat yang sudah menjalankan perintah `PEMILI
 - **Yield SBN** — `makro.sbn_yields()` membaca tabel yield SBN 2/5/10 tahun di halaman AsianBondsOnline (ADB); riwayat harian di `track/sbn.json`. Jadi rf bawaan CAPM (BI Rate bila belum ada).
 - **Kepemilikan KSEI** — `engine/ksei.py` mengunduh ZIP "Kepemilikan Efek (Lokal-Asing)" bulanan dari web.ksei.co.id (13 bulan terakhir, dicek sekali sehari), membaca kolom Local/Foreign per tipe investor dari header file; riwayat % asing di `track/ksei.json`, data tampilan di `site/data/ksei.json`. Untuk saham dengan pemegang pengendali besar, kolom lokal+asing hanya mencakup porsi publik (BBCA ±43%, TLKM ±48%, ASII ±45% dari total lembar per Nov 2026; median semua saham ±99%), jadi % asing ditampilkan sebagai porsi publik dan dikonversi ke total lembar (`cv` = cakupan).
 
+## Label alfa CAPM & grafik pendukung (v0.41, Des 2026)
+
+- **Alfa CAPM per saham** (`engine/run.py`, setelah makro): tiap run (±30 menit saat bursa buka) beta & alfa Jensen dihitung dari ±104 return mingguan (Jumat) indeks total return saham (dividen diinvestasikan ulang) vs IHSG, dikurangi rf mingguan dari yield SBN 10 tahun terbaru (BI Rate bila tidak ada). Label `α+` bila alfa > 0 dan t ≥ 2, `α−` bila alfa < 0 dan t ≤ −2 (`stocks[].ca` = {a %/thn, t, b, n, l}; ringkasan di `market.capm`). Premi risiko ekuitas tetap 6,69% (Damodaran, Jan 2026) — tidak ada sumber real-time.
+- **Chart**: IHSG tanpa MA; chart saham garis harga penutupan. Grafik pendukung: F1 MKT (drawdown IHSG 5 thn, volatilitas IHSG 60 hari, indeks sentimen BEI 2 thn) dan halaman saham (kinerja vs IHSG, drawdown, volatilitas 60 hari; 1/3/5 thn, termasuk dividen).
+- **QM**: Monte Carlo tanpa TP/SL (tabel peluang naik/turun 5–20% di akhir horizon); ringkasan per model "Sekarang … / Kondisi terbaik …".
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.

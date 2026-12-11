@@ -27,7 +27,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.40.2"
+VERSION = "0.41.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -521,6 +521,52 @@ def main(argv=None):
         put(mk, Path(args.out).parent / "makro.json")
     except Exception as e:  # noqa: BLE001
         log.warning("Narasi / makro dilewati: %s", e)
+        mk = {}
+    try:     # CAPM per saham + label alfa — dihitung ulang tiap run: 2 tahun mingguan, total return (dividen),
+        # rf = yield SBN 10 tahun terbaru (BI Rate sebagai cadangan) — sama dengan bawaan tab CAPM
+        sbn = (mk or {}).get("sbn") or {}
+        bi_now = (((mk or {}).get("rates") or {}).get("bi") or {}).get("now")
+        rfp = sbn.get("now") if sbn.get("now") is not None else bi_now if bi_now is not None else 6.0
+        rf_src = f"yield SBN 10 th ({sbn.get('asof')})" if sbn.get("now") is not None else "BI Rate" if bi_now is not None else "asumsi 6%"
+        rf_w = (1 + rfp / 100) ** (1 / 52) - 1
+        C = F["c"].ffill()
+        dvp = panels["Dividends"].reindex(index=C.index, columns=C.columns).fillna(0.0) if "Dividends" in panels else 0.0 * C
+        tri = (1 + ((C + dvp) / C.shift(1) - 1).fillna(0.0)).cumprod().where(C.notna())
+        wk = tri.resample("W-FRI").last().iloc[-105:]
+        ihw = reg["ihsg"].reindex(C.index).ffill().resample("W-FRI").last().iloc[-105:]
+        rs = wk.pct_change(fill_method=None).iloc[1:] - rf_w
+        rm = ihw.pct_change(fill_method=None).iloc[1:] - rf_w
+        npos = nneg = nca = 0
+        for s_ in stocks:
+            t = s_["ticker"]
+            if t not in rs.columns:
+                continue
+            y, x = rs[t], rm
+            ok = y.notna() & x.notna()
+            n = int(ok.sum())
+            if n < 52:
+                continue
+            yy, xx = y[ok].values, x[ok].values
+            mx, my = xx.mean(), yy.mean()
+            sxx = ((xx - mx) ** 2).sum()
+            if sxx <= 0:
+                continue
+            beta = ((xx - mx) * (yy - my)).sum() / sxx
+            aw = my - beta * mx
+            res = yy - aw - beta * xx
+            se_a = np.sqrt((res ** 2).sum() / (n - 2) * (1 / n + mx * mx / sxx))
+            tval = aw / se_a if se_a > 0 else 0.0
+            ann = (1 + aw) ** 52 - 1
+            lab = "+" if tval >= 2 and ann > 0 else "-" if tval <= -2 and ann < 0 else ""
+            s_["ca"] = {"a": round(float(ann) * 100, 1), "t": round(float(tval), 2), "b": round(float(beta), 2), "n": n, "l": lab}
+            nca += 1
+            npos += lab == "+"
+            nneg += lab == "-"
+        out["market"]["capm"] = {"rf": round(float(rfp), 3), "rf_src": rf_src, "erp": 6.69, "win": "2 tahun, return mingguan, termasuk dividen",
+                                 "n": nca, "pos": npos, "neg": nneg}
+        log.info("CAPM per saham: %d saham | alfa+ nyata %d | alfa- nyata %d | rf %.2f%% (%s)", nca, npos, nneg, rfp, rf_src)
+    except Exception as e:  # noqa: BLE001
+        log.warning("CAPM per saham dilewati: %s", e)
     try:     # kepemilikan lokal vs asing per saham (KSEI, bulanan) -> site/data/ksei.json
         kp = ksei.update([s_["ticker"] for s_ in stocks], demo=args.demo)
         put(kp, Path(args.out).parent / "ksei.json")

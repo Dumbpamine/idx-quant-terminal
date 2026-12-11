@@ -457,3 +457,10 @@ td .ixb:first-child{margin-left:0}
 td.nw{white-space:nowrap}
 .kbar{height:8px;background:#5a5a5a;min-width:1px}
 .kbar.as{background:var(--brand,#FF0B0B)}
+/* grafik kuantitatif halaman saham */
+.qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.qgrid .qt{font-size:11px;color:#bdbdbd;margin-bottom:4px}
+@media (max-width:820px){.qgrid{grid-template-columns:1fr}}
+.ixb.ain{border-color:#1f7a45;color:#4fd18b}
+.ixb.aout{border-color:#8a2a2a;color:#ff7a7a}
+.callout.up{border-left-color:#2ebd6b}

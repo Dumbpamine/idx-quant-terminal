@@ -312,7 +312,7 @@ function vMkt(root) {
         ${d.news.slice(0, 4).map(newsItem).join("")}
       </div></div>
     </div>
-  </div>${sec3Panel()}`;
+  </div>${mktQuantPanel()}${sec3Panel()}`;
   p3Lazy($("#sec3d"), sec3Draw);
   // IHSG chart
   const n = ih.series.length, dates = d.dates.slice(-n);
@@ -320,19 +320,50 @@ function vMkt(root) {
   const c = mkChart(el, S.charts);
   const a = c.addAreaSeries({ lineColor: "#e6e6e6", topColor: "rgba(230,230,230,.12)", bottomColor: "rgba(230,230,230,0)", lineWidth: 2, priceLineVisible: false });
   a.setData(ser(dates, ih.series));
-  const l50 = c.addLineSeries({ color: COL.s2, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-  l50.setData(ser(dates, ih.ma50));
-  const l200 = c.addLineSeries({ color: COL.s3, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-  l200.setData(ser(dates, ih.ma200));
   const rs = c.addHistogramSeries({ priceScaleId: "rg", priceLineVisible: false, lastValueVisible: false });
   c.priceScale("rg").applyOptions({ scaleMargins: { top: 0.93, bottom: 0 }, visible: false });
   rs.setData(dates.map((t, i) => ({ time: t, value: 1, color: ih.regime[i] >= 2 ? COL.up : ih.regime[i] >= 0 ? "#444" : COL.down })));
   c.timeScale().fitContent();
   const lg = $("#lg-ihsg");
-  const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> IHSG <b>${num(ih.series[i], 2)}</b><i style="background:${COL.s2}"></i>MA50 ${num(ih.ma50[i])}<i class="dash" style="color:${COL.s3}"></i>MA200 ${num(ih.ma200[i])}`; };
+  const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> IHSG <b>${num(ih.series[i], 2)}</b>`; };
   setLg(n - 1);
   c.subscribeCrosshairMove((p) => { const i = p && p.time ? dates.indexOf(p.time) : -1; setLg(i >= 0 ? i : n - 1); });
   loadFund().then((F0) => { const box = $("#mkt-evts"); if (!box || S.view !== "mkt") return; box.innerHTML = mktEvents((F0 && F0.items) || {}); });
+  mktQuant();
+}
+/* ---- grafik pendukung (data & kuantitatif) ---- */
+const rollVol = (c, w = 60) => { const r = c.map((v, i) => (i > 0 && v > 0 && c[i - 1] > 0 ? Math.log(v / c[i - 1]) : null)), out = new Array(c.length).fill(null);
+  for (let i = w; i < c.length; i++) { const x = r.slice(i - w + 1, i + 1).filter((v) => v != null); if (x.length < w * 0.7) continue; const m = x.reduce((a, b) => a + b, 0) / x.length;
+    out[i] = Math.sqrt(x.reduce((a, b) => a + (b - m) * (b - m), 0) / (x.length - 1) * 252) * 100; } return out; };
+const ddSeries = (c) => { let pk = null; return c.map((v) => { if (!(v > 0)) return null; pk = pk == null ? v : Math.max(pk, v); return (v / pk - 1) * 100; }); };
+const lineOpt = (color, o = {}) => ({ color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true, ...o });
+const pctFmt = { localization: { priceFormatter: (x) => num(x, 1) + "%" } };
+function qChart(el, arr, opts = {}) { if (!el) return null; const c = mkChart(el, arr, { ...pctFmt, ...opts }); return c; }
+const ddArea = (c, vals, dates) => c.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: COL.down, bottomLineColor: COL.down, topFillColor1: "rgba(0,0,0,0)", topFillColor2: "rgba(0,0,0,0)",
+  bottomFillColor1: "rgba(240,71,79,.08)", bottomFillColor2: "rgba(240,71,79,.38)", lineWidth: 1, priceLineVisible: false }).setData(ser(dates, vals));
+async function mktQuant() {
+  const sx = (S.d.market.sentx || {}).hist;
+  if (sx && sx.d && $("#m-q3")) {
+    const c = qChart($("#m-q3"), S.charts, { localization: { priceFormatter: (x) => num(x, 0) } });
+    c.addBaselineSeries({ baseValue: { type: "price", price: 50 }, topLineColor: COL.up, bottomLineColor: COL.down, topFillColor1: "rgba(46,189,107,.22)", topFillColor2: "rgba(46,189,107,0)",
+      bottomFillColor1: "rgba(240,71,79,0)", bottomFillColor2: "rgba(240,71,79,.22)", lineWidth: 2, priceLineVisible: false }).setData(ser(sx.d, sx.s));
+    c.timeScale().fitContent();
+  }
+  let ix; try { ix = await pxGet("_ix"); } catch { return; }
+  if (S.view !== "mkt" || !$("#m-q1")) return;
+  const d = ix.d, c = ix.ihsg;
+  const c1 = qChart($("#m-q1"), S.charts); ddArea(c1, ddSeries(c), d); c1.timeScale().fitContent();
+  const c2 = qChart($("#m-q2"), S.charts); c2.addLineSeries(lineOpt("#e6e6e6")).setData(ser(d, rollVol(c, 60))); c2.timeScale().fitContent();
+}
+function mktQuantPanel() {
+  return `<div class="grid g3" style="margin-top:10px">
+    <div class="panel"><h3>IHSG · Drawdown <span class="fn">% di bawah puncak sebelumnya · 5 tahun</span></h3><div class="pb"><div class="chart sm" id="m-q1"></div>
+      <div class="note">Seberapa dalam IHSG sedang turun dari titik tertingginya. 0% = sedang di puncak.</div></div></div>
+    <div class="panel"><h3>IHSG · Volatilitas 60 Hari <span class="fn">% per tahun</span></h3><div class="pb"><div class="chart sm" id="m-q2"></div>
+      <div class="note">Naik tajam = pasar sedang bergejolak; turun = pasar tenang.</div></div></div>
+    <div class="panel"><h3>Indeks Sentimen BEI <span class="fn">0–100 · 2 tahun · 50 = netral</span></h3><div class="pb"><div class="chart sm" id="m-q3"></div>
+      <div class="note">Gabungan momentum, lebar pasar, puncak vs dasar 52 minggu, volatilitas, aliran dana & rupiah (persentil 1 tahun).</div></div></div>
+  </div>`;
 }
 function mktEvents(items) {     // 14 hari ke depan: ex-dividen & perkiraan rilis laporan
   const td = todayStr(), end = addD(td, 14), ev = [];
@@ -448,7 +479,11 @@ async function tabCapm(s) {
   const sig = (t) => (t == null ? "" : Math.abs(t) >= 2 ? `<span class="up">signifikan</span>` : `<span class="mut">tidak signifikan</span>`);
   const T = (l, v, cl = "", sub = "") => `<div class="tile"><div class="l">${l}</div><div class="v ${cl}">${v}</div>${sub ? `<div class="small mut">${sub}</div>` : ""}</div>`;
   S.capm = { t: s.ticker, req, wacc };
-  return `<div class="grid g21"><div class="stack">
+  const ca = s.ca, CM = (S.d.market || {}).capm || {}, manual = cfg.rf != null || cfg.erp !== CAPM_ERP || cfg.win !== 2 || cfg.freq !== "w";
+  const auto = ca ? `<div class="callout${ca.l === "+" ? " up" : ca.l === "-" ? " red" : ""}" style="margin-bottom:10px"><b>Label otomatis:</b> ${caChip(s, true)} — alfa ${ca.a > 0 ? "+" : ""}${num(ca.a, 1)}%/thn (t = ${num(ca.t, 2)}), beta ${num(ca.b, 2)}.
+    ${ca.l === "+" ? "Kinerja <b>di atas</b> yang pantas untuk risikonya, dan cukup kuat untuk tidak dianggap kebetulan." : ca.l === "-" ? "Kinerja <b>di bawah</b> yang pantas untuk risikonya, dan cukup kuat untuk tidak dianggap kebetulan." : "Belum berbeda nyata dari nol — belum bisa disebut unggul atau tertinggal."}
+    <span class="mut">Dihitung ulang otomatis tiap pembaruan data: 2 tahun mingguan, termasuk dividen, rf ${num(CM.rf, 2)}% (${esc(CM.rf_src || "")}).${manual ? " Angka di bawah memakai asumsimu sendiri, jadi bisa beda — klik <b>Reset</b> untuk kembali ke otomatis." : ""}</span></div>` : "";
+  return `${auto}<div class="grid g21"><div class="stack">
     <div class="panel"><h3>CAPM · Imbal Hasil yang Dituntut <span class="fn">${esc(C.start)} – ${esc(C.end)} · ${C.n} data ${cfg.freq === "w" ? "mingguan" : "harian"} vs IHSG</span></h3><div class="pb">
       <div class="tiles" style="grid-template-columns:repeat(4,1fr)">
         ${T("Beta", num(C.b, 2), "", `±${num(C.seb, 2)} · t ${num(C.tb, 1)}`)}
@@ -785,6 +820,15 @@ function map3Draw(el, secItems, cval, cscale, ctext, size) {
   p3Plot(el, tr, L, "map", (p) => { const n = p.pointNumber; const t = n != null ? TK[Math.floor(n / 8)] : null; if (t) openDetail(t, true); });
 }
 
+/* ---- label alfa CAPM (dihitung mesin tiap run: 2 thn mingguan, total return, rf = yield SBN 10 th terbaru) ---- */
+function caChip(s, full) {
+  const c = s && s.ca; if (!c) return "";
+  const C = (S.d.market || {}).capm || {}, tip = `Alfa Jensen CAPM ${c.a > 0 ? "+" : ""}${num(c.a, 1)}%/thn, t = ${num(c.t, 2)}, beta ${num(c.b, 2)} · ${C.win || "2 tahun mingguan"} · rf ${num(C.rf, 2)}% (${C.rf_src || ""}) · dihitung otomatis`;
+  if (c.l === "+") return `<span class="ixb ain" title="${esc(tip)} — alfa positif nyata: kinerja di atas yang 'pantas' untuk risikonya">α+ ${num(c.a, 0)}%</span>`;
+  if (c.l === "-") return `<span class="ixb aout" title="${esc(tip)} — alfa negatif nyata: kinerja di bawah yang 'pantas' untuk risikonya">α− ${num(Math.abs(c.a), 0)}%</span>`;
+  return full ? `<span class="ixb" title="${esc(tip)} — belum berbeda nyata dari nol">α ${c.a > 0 ? "+" : ""}${num(c.a, 0)}%</span>` : "";
+}
+
 /* ---- label anggota indeks & kandidat (engine/indices.py) ---- */
 const IXL = { IDX30: "IDX30", LQ45: "LQ45", IDX80: "IDX80", MSCI: "MSCI", MSCIS: "MSCI SC" };
 const IXN = (k) => ((((S.d.market || {}).ix || {}).idx || {})[k] || {}).nama || IXL[k];
@@ -817,14 +861,14 @@ function vRating(root) {
 }
 function rtRender(root) {
   const F0 = (S.fund && S.fund.items) || {}, sum = S.fund && S.fund.rating;
-  const st = (S.rtF = S.rtF || { g: "", sec: "", q: "", sort: "s", ig: false, ix: "" });
+  const st = (S.rtF = S.rtF || { g: "", sec: "", q: "", sort: "s", ig: false, ix: "", ca: "" });
   const ixOk = (s) => { const x = s.ix || {}; if (!st.ix) return true; if (st.ix === "in") return Object.values(x.c || {}).includes("in"); if (st.ix === "out") return Object.values(x.c || {}).includes("out");
     return st.ix === "MSCI" ? (x.m || []).some((k) => k.startsWith("MSCI")) : (x.m || []).includes(st.ix); };
   const all = S.d.stocks.filter((s) => F0[s.ticker] && F0[s.ticker].rt).map((s) => ({ s, f: F0[s.ticker], rt: F0[s.ticker].rt, up: upside(s) }));
   if (!all.length) { root.innerHTML = `<div class="callout">Rating belum tersedia. Tunggu update data berikutnya (rating dihitung dari laporan keuangan di tab FA).</div>`; return; }
   const secs = [...new Set(all.map((x) => x.s.sector))].sort();
   const q = st.q.trim().toUpperCase();
-  let rows = all.filter((x) => (!st.g || x.rt.r === st.g) && (!st.sec || x.s.sector === st.sec) && (!st.ig || RT_ORDER.indexOf(x.rt.r) <= 3) && ixOk(x.s) &&
+  let rows = all.filter((x) => (!st.g || x.rt.r === st.g) && (!st.sec || x.s.sector === st.sec) && (!st.ig || RT_ORDER.indexOf(x.rt.r) <= 3) && ixOk(x.s) && (!st.ca || (x.s.ca && x.s.ca.l === st.ca)) &&
     (!q || x.s.ticker.includes(q) || String(x.s.name || "").toUpperCase().includes(q)));
   const key = (x) => (st.sort === "s" ? x.rt.s : st.sort === "up" ? x.up : x.rt.p[st.sort]);
   rows.sort((a, b) => (key(b) ?? -1e9) - (key(a) ?? -1e9));
@@ -840,14 +884,16 @@ function rtRender(root) {
           <button data-rtig="1" class="${st.ig ? "on" : ""}" title="AAA sampai BBB">Layak investasi (≥ BBB)</button></div>
         ${(S.d.market || {}).ix ? `<div class="filters"><span class="mut small">Indeks</span>${[["", "Semua"], ["IDX30", "IDX30"], ["LQ45", "LQ45"], ["IDX80", "IDX80"], ["MSCI", "MSCI"], ["in", "Kandidat masuk"], ["out", "Rawan keluar"]]
           .map(([k, l]) => `<button data-rtix="${k}" class="${st.ix === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
+        ${(S.d.market || {}).capm ? `<div class="filters"><span class="mut small">Alfa CAPM</span>${[["", "Semua"], ["+", "α+ nyata"], ["-", "α− nyata"]]
+          .map(([k, l]) => `<button data-rtca="${k}" class="${(st.ca || "") === k ? "on" : ""}">${l}</button>`).join("")}<span class="mut small" style="margin-left:8px">rf ${num(S.d.market.capm.rf, 2)}% · ${esc(S.d.market.capm.rf_src || "")}</span></div>` : ""}
         <div class="filters"><select id="rt-sec"><option value="">Semua sektor</option>${secs.map((x) => `<option ${st.sec === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
           <input id="rt-q" value="${esc(st.q)}" placeholder="Cari kode / nama" autocomplete="off" spellcheck="false" style="width:150px">
           <span class="mut small" style="margin-left:6px">Urut</span>${RT_SORT.map(([k, l]) => `<button data-rts="${k}" class="${st.sort === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <div class="tw" style="max-height:640px;overflow:auto"><table><thead><tr><th>Saham</th><th>Nama</th><th>Indeks</th><th>Rating</th><th class="r">Skor</th>
+        <div class="tw" style="max-height:640px;overflow:auto"><table><thead><tr><th>Saham</th><th>Nama</th><th>Indeks</th><th class="r" title="Alfa Jensen CAPM per tahun (2 thn mingguan, termasuk dividen); tebal = nyata (|t| ≥ 2)">Alfa</th><th>Rating</th><th class="r">Skor</th>
           ${Object.keys(RT_PIL).map((k) => `<th class="r" title="${RT_PIL[k]}">${{ neraca: "Neraca", profit: "Profit", growth: "Tumbuh", quality: "Kual. laba", stab: "Stabil", scale: "Skala" }[k]}</th>`).join("")}
           <th class="r">PER</th><th class="r">PBV</th><th class="r">ROE</th><th class="r">Yield</th><th class="r" title="Selisih harga sekarang ke perkiraan harga wajar (DCF)">vs wajar</th><th></th></tr></thead><tbody>
           ${rows.slice(0, 400).map((x) => `<tr data-t="${x.s.ticker}" data-rtfa="1" style="cursor:pointer"><td class="tk">${x.s.ticker}</td><td class="small" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.s.name || "")}</td>
-            <td class="nw">${ixChips(x.s, false)}</td><td>${rtBadge(x.rt)}</td><td class="r b">${num(x.rt.s)}</td>${Object.keys(RT_PIL).map((k) => pc(x.rt.p[k])).join("")}
+            <td class="nw">${ixChips(x.s, false)}</td><td class="r ${x.s.ca ? cls(x.s.ca.a) : ""}${x.s.ca && x.s.ca.l ? " b" : " mut"}" title="${x.s.ca ? `t = ${num(x.s.ca.t, 2)} · beta ${num(x.s.ca.b, 2)}` : ""}">${x.s.ca ? (x.s.ca.a > 0 ? "+" : "") + num(x.s.ca.a, 0) + "%" : "–"}</td><td>${rtBadge(x.rt)}</td><td class="r b">${num(x.rt.s)}</td>${Object.keys(RT_PIL).map((k) => pc(x.rt.p[k])).join("")}
             <td class="r">${xr(x.f.pe)}</td><td class="r">${xr(x.f.pbv, 2)}</td><td class="r">${pr(x.f.roe)}</td><td class="r">${pr(dyield(x.s, x.f))}</td>
             <td class="r ${cls(x.up)}">${x.up == null ? "–" : (x.up > 0 ? "+" : "") + num(x.up, 0) + "%"}</td>
             <td class="small down" title="${esc((x.rt.cap || []).join(" · "))}">${x.rt.cap && x.rt.cap.length ? "rem" : ""}${x.rt.fin ? `<span class="mut" title="Bank/keuangan: dinilai dengan ukuran khusus"> keu</span>` : ""}</td></tr>`).join("")}
@@ -883,6 +929,7 @@ document.addEventListener("click", (e) => {
   const so = e.target.closest("[data-rts]"); if (so) { S.rtF.sort = so.dataset.rts; rtRender($("#view")); return; }
   const sc = e.target.closest("[data-rtsec]"); if (sc) { S.rtF.sec = S.rtF.sec === sc.dataset.rtsec ? "" : sc.dataset.rtsec; rtRender($("#view")); return; }
   const rx = e.target.closest("[data-rtix]"); if (rx) { S.rtF.ix = rx.dataset.rtix; rtRender($("#view")); return; }
+  const rc = e.target.closest("[data-rtca]"); if (rc) { S.rtF.ca = rc.dataset.rtca; rtRender($("#view")); return; }
   const r3 = e.target.closest("[data-r3p]"); if (r3) { const p = R3P.find((x) => x[0] === r3.dataset.r3p); if (p) { store.set("rt3d", p[2]); $$("[data-r3p]").forEach((b) => b.classList.toggle("on", b === r3)); $$("[data-r3a]").forEach((x, i) => { x.value = p[2][i]; }); rt3Draw(); } return; }
   const tr = e.target.closest("[data-rtfa]"); if (tr && tr.dataset.t) { e.stopPropagation(); openDetail(tr.dataset.t, true, "fa"); }
 }, true);
@@ -1408,6 +1455,7 @@ function vHelp(root) {
   <div class="panel"><h3>Isi Terminal</h3><div class="pb">
     <div class="about"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#1E1E1E"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg>
       <div><b>DUMBPAMINE · IDX TERMINAL</b><div class="mut small">Terminal saham BEI dari Dumbpamine, satu keluarga dengan <a href="https://dumbpamine.github.io/Macro-Terminal/">Macro Terminal</a> (makro global & lintas aset).</div></div></div>
+    <h4>Label alfa CAPM</h4><p><b>α+</b> / <b>α−</b> = alfa Jensen CAPM yang nyata (|t| ≥ 2): kinerja di atas / di bawah yang pantas untuk risikonya (beta). Dihitung ulang otomatis tiap pembaruan data dari 2 tahun return mingguan termasuk dividen, dengan bunga bebas risiko = yield SBN 10 tahun terbaru. Filter "Alfa CAPM" ada di F2 RATING.</p>
     <h4>Label indeks, dividen, SBN & KSEI</h4><p>Lencana <b>IDX30 / LQ45 / IDX80 / MSCI</b> di halaman saham & F2 RATING (filter "Indeks"); <b>+LQ45?</b> = perkiraan kandidat masuk, <b>−LQ45?</b> = rawan keluar (perkiraan dari likuiditas 12 bulan & kapitalisasi free float, bukan kepastian). Return di PORT, CAPM & tab 3D sudah <b>termasuk dividen</b> (total return). Bunga bebas risiko CAPM bawaan = <b>yield SBN 10 tahun</b> (F5 MAKRO). Panel <b>Kepemilikan Lokal vs Asing</b> (data bulanan KSEI) ada di halaman saham di bawah Money Flow.</p>
     <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen. <b>Rotasi Sektor 3D</b>: kinerja relatif tiap sektor ±2 tahun (kumulatif atau momentum 3 bulan) sebagai pita 3D.</p>
     <h4>F2 · RATING — Rating kualitas saham</h4><p>Semua saham yang punya laporan keuangan, diberi Rating Kualitas Dumbpamine AAA–CCC; filter per rating, sektor & "layak investasi", urut per pilar, sebaran rating, rating vs risiko 12 bulan, rata-rata per sektor. Klik saham untuk rinciannya di tab FA. <b>Peta Saham 3D</b>: tiap saham jadi titik di ruang 3 sumbu yang bisa dipilih (preset kualitas, risiko & imbal hasil, kualitas vs harga, skor vs kejatuhan), warna = rating.</p>
@@ -2375,7 +2423,7 @@ function garchTerm(g, h) {   // rata-rata volatilitas (tahunan) yang diharapkan 
 }
 function fanSvg(s, r) {
   const W = 760, Hh = 260, padL = 8, padR = 64, padT = 10, padB = 22, past = s.series.c.slice(-60), P0 = s.last, L = s.levels || {};
-  const all = past.concat(r.band[0], r.band[4]).concat([L.sl, L.tp1, L.tp2].filter((x) => x)), lo = Math.min(...all) * 0.98, hi = Math.max(...all) * 1.02;
+  const all = past.concat(r.band[0], r.band[4]), lo = Math.min(...all) * 0.98, hi = Math.max(...all) * 1.02;
   const nx = past.length + r.H, X = (i) => padL + (i / (nx - 1)) * (W - padL - padR), Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (Hh - padT - padB);
   const off = past.length - 1, line = (arr, o) => arr.map((v, i) => `${X(i + o).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
   const area = (a, b) => `M${X(off)},${Y(P0)} ` + a.map((v, i) => `L${X(i + off + 1).toFixed(1)},${Y(v).toFixed(1)}`).join(" ") + " " + b.slice().reverse().map((v, i) => `L${X(off + b.length - i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ") + "Z";
@@ -2384,7 +2432,6 @@ function fanSvg(s, r) {
     <path d="${area(r.band[0], r.band[4])}" fill="rgba(255,160,40,.10)"/><path d="${area(r.band[1], r.band[3])}" fill="rgba(255,160,40,.22)"/>
     <polyline points="${line(past, 0)}" fill="none" stroke="#e6e6e6" stroke-width="1.5"/>
     <polyline points="${X(off)},${Y(P0)} ${line(r.band[2], off + 1)}" fill="none" stroke="#ffa028" stroke-width="2"/>
-    ${hl(L.tp2, COL.up, "TP2")}${hl(L.tp1, COL.up, "TP1")}${hl(L.sl, COL.down, "SL")}
     <line x1="${X(off)}" x2="${X(off)}" y1="${padT}" y2="${Hh - padB}" stroke="#444"/>
     <text x="${X(off) - 4}" y="${Hh - 6}" fill="#8c8c8c" font-size="11" text-anchor="end">hari ini</text><text x="${W - padR}" y="${Hh - 6}" fill="#8c8c8c" font-size="11" text-anchor="end">+${r.H} hari bursa</text>
     <text x="${W - padR - 4}" y="${Y(r.band[4][r.H - 1]) - 6}" fill="#c8c8c8" font-size="11" text-anchor="end">P95 ${num(r.band[4][r.H - 1])}</text><text x="${W - padR - 4}" y="${Y(r.band[0][r.H - 1]) + 14}" fill="#c8c8c8" font-size="11" text-anchor="end">P5 ${num(r.band[0][r.H - 1])}</text><text x="${W - padR - 4}" y="${Y(r.band[2][r.H - 1]) - 6}" fill="#ffa028" font-size="11" text-anchor="end">median ${num(r.band[2][r.H - 1])}</text>
@@ -2461,6 +2508,22 @@ function qmVerdicts(s, v, q) {   // tiap model -> Positif / Netral / Negatif + a
     add("Sentimen saham", bad ? -1 : good ? 1 : 0, hot ? `sering melonjak ekstrem (${num(sx.ext, 0)} hari bersih/20H) — historis tertinggal 60 hari` : cold ? "paling ditinggalkan (kuintil terdingin) — historis tertinggal" : rok && rd != null && rd <= 20 ? `ridge ${num(rd, 0)}/100 — kelompok yang historis paling tertinggal` : good ? `ridge ${num(rd, 0)}/100 — kelompok yang historis mengungguli saham lain` : `ridge ${num(rd ?? sx.sc, 0)}/100 — tengah`, "sent"); }
   return out;
 }
+const QMBEST = {
+  "Volatilitas (GJR-GARCH)": "lebih tenang dari normalnya sendiri",
+  "Beta ke IHSG": "pasar kuat: beta di atas 1,2 · pasar lemah: beta di bawah 0,8",
+  "Sensitivitas saat pasar turun": "turunnya lebih kecil dari naiknya saat IHSG bergerak",
+  "Alfa (model faktor)": "alfa positif dan nyata (bukan kebetulan)",
+  "Rezim (HMM)": "di rezim tenang (peluang bergejolak di bawah 30%)",
+  "Perilaku harga": "tren naik yang berlanjut, atau harga jauh di bawah rata-rata saat cenderung berbalik",
+  "Risiko ekor (VaR 99%)": "hari terburuk 1 dari 100 tidak lebih dalam dari −5%",
+  "Lompatan harga": "tanpa hari ARA dan gerak dari lompatan di bawah 10%",
+  "Drawdown": "kurang dari 10% di bawah puncak 3 tahun",
+  "Likuiditas & biaya": "posisi di bawah 5% volume harian, biaya bolak-balik di bawah 0,8%",
+  "Peluang historis sinyal": "peluang naik 20 hari lebih tinggi ≥ 3 poin dari rata-rata",
+  "Kelly rencana trade (TP1)": "Kelly positif (ada keunggulan)",
+  "Ukuran posisi vs Kelly model": "risiko per trade ≤ ½ Kelly",
+  "Sentimen saham": "skor ridge ≥ 80 tanpa lonjakan ekstrem",
+};
 function qmRing(s, v, q) {
   const vs = qmVerdicts(s, v, q), n = (x) => vs.filter((r) => r.res === x).length;
   const LAB = { 1: ["Positif", "pos"], 0: ["Netral", "neu"], "-1": ["Negatif", "neg"] };
@@ -2469,7 +2532,7 @@ function qmRing(s, v, q) {
     <div class="panel"><h3>Ringkasan Model Kuant <span class="fn">${s.ticker} · klik baris untuk detail</span></h3><div class="pb">
       <div class="qmcount"><b class="up">${n(1)} positif</b><b class="mut">${n(0)} netral</b><b class="down">${n(-1)} negatif</b></div>
       <div class="qmbar">${bar}</div>
-      <div class="qmlist">${vs.map((r) => { const [lb, cl] = LAB[r.res]; return `<div class="qmrow" data-qms="${r.go}"><span class="qmm">${esc(r.model)}</span><span class="qmv ${cl}">${lb}</span><span class="qmw">${r.why}</span></div>`; }).join("")}</div>
+      <div class="qmlist">${vs.map((r) => { const [lb, cl] = LAB[r.res]; return `<div class="qmrow" data-qms="${r.go}"><span class="qmm">${esc(r.model)}</span><span class="qmv ${cl}">${lb}</span><span class="qmw"><b>Sekarang:</b> ${r.why}${QMBEST[r.model] ? `<br><span class="mut">Kondisi terbaik: ${QMBEST[r.model]}</span>` : ""}</span></div>`; }).join("")}</div>
       <div class="small mut" style="margin-top:8px">Ringkasan kondisi risiko & perilaku saham, <b>bukan sinyal beli</b> — sinyal tetap dari model momentum + akumulasi inflow (tab GP). Model kuant belum diuji sebagai aturan beli.</div>
     </div></div>
   </div><div class="stack">${modelBox(s)}${qmGarchPanel(v)}</div></div>`;
@@ -2486,18 +2549,17 @@ function qmSimPanel(s, v, H, dr, compact) {
 }
 function qmSim(s, v) {
   if (!v) return `<div class="callout">Data GARCH belum tersedia.</div>`;
-  const H = S.mcH || 20, dr = S.mcDrift || "zero", r = mcSim(s, H, dr), rp = H === 60 ? r : mcSim(s, 60, dr);
-  const P = S.d.market.prob, st = P && s.prob && P.states[s.prob.st];
+  const H = S.mcH || 20, dr = S.mcDrift || "zero", r = mcSim(s, H, dr), xs = r.rets, N = xs.length || 1;
+  const pu = (k) => xs.filter((x) => x >= k).length / N, pd = (k) => xs.filter((x) => x <= -k).length / N;
   return `<div class="grid g21"><div class="stack">${qmSimPanel(s, v, H, dr, false)}
     <div class="panel"><h3>Sebaran Return Akhir <span class="fn">${H} hari · merah = 5% terburuk</span></h3><div class="pb">${histSvg(r)}</div></div>
   </div><div class="stack">
-    <div class="panel"><h3>Rencana Trade vs Simulasi <span class="fn">60 hari bursa · dicek di harga penutupan</span></h3><div class="pb">
-      <div class="tw"><table><thead><tr><th></th><th class="r">Monte Carlo</th><th class="r">Historis ${st ? esc(st.label) : ""}</th></tr></thead><tbody>
-        <tr><td>Kena TP1 (${num(s.levels.tp1)}) dulu</td><td class="r b">${pc1(rp.tp1, 0)}</td><td class="r">${st && st.tp1 != null ? pc1(st.tp1, 0) : "–"}</td></tr>
-        <tr><td>Kena TP2 (${num(s.levels.tp2)}) dulu</td><td class="r b">${pc1(rp.tp2, 0)}</td><td class="r">${st && st.tp2 != null ? pc1(st.tp2, 0) : "–"}</td></tr>
-        <tr><td>Kena stop (${num(s.levels.sl)}) dulu</td><td class="r b down">${pc1(rp.sl, 0)}</td><td class="r mut">–</td></tr>
+    <div class="panel"><h3>Peluang di Akhir ${H} Hari <span class="fn">dari ${num(N)} jalur simulasi</span></h3><div class="pb">
+      <div class="tw"><table><thead><tr><th>Harga akhir</th><th class="r">Peluang</th></tr></thead><tbody>
+        ${[[0.2, "naik ≥ 20%"], [0.1, "naik ≥ 10%"], [0.05, "naik ≥ 5%"]].map(([k, l]) => `<tr><td>${l}</td><td class="r b up">${pc1(pu(k), 0)}</td></tr>`).join("")}
+        ${[[0.05, "turun ≥ 5%"], [0.1, "turun ≥ 10%"], [0.2, "turun ≥ 20%"]].map(([k, l]) => `<tr><td>${l}</td><td class="r b down">${pc1(pd(k), 0)}</td></tr>`).join("")}
       </tbody></table></div>
-      <div class="small mut" style="margin-top:6px">Drift nol = simulasi hanya membaca volatilitas: menjawab "seberapa lebar", bukan "ke mana". Kolom historis = frekuensi nyata sinyal yang sama di BEI.</div>
+      <div class="small mut" style="margin-top:6px">Drift nol = simulasi hanya membaca volatilitas: menjawab "seberapa lebar geraknya", bukan "ke mana arahnya".</div>
     </div></div>
     <div class="note small">Filtered historical simulation: tiap hari σ GJR-GARCH × guncangan acak dari residual terstandar ${s.ticker} sendiri (ekor gemuk ikut). Return yang melewati ARA/ARB dipotong dan sisanya dibawa ke hari berikutnya. Tidak memodelkan gap berita atau suspensi.</div>
   </div></div>`;
@@ -2780,7 +2842,7 @@ function rtPanel(s, rt) {
 const benBadge = (s) => (s.ben && s.ben.lvl !== "ok" ? `<span class="btag ${s.ben.lvl === "risk" ? "down" : "amb"}" data-dtab="fs" style="cursor:pointer" title="Beneish M-score tahun buku ${esc(s.ben.y)}: ${num(s.ben.m, 2)} — klik untuk detail di tab FS">${s.ben.lvl === "risk" ? "⚠ M-score " : "M-score "}${num(s.ben.m, 2)}</span>` : "");
 const dHead = (s) => `
   <div class="dhead"><span class="tk">${s.ticker}</span><span>${esc(s.name)}</span><span class="mut">${esc(s.sector)}</span>
-    <span class="mid">${num(s.last)}</span><span class="${cls(s.chg_pct)}">${s.chg > 0 ? "+" : ""}${num(s.chg)} (${pct(s.chg_pct)})</span>${rtBadge(s.rt)}${ixChips(s, true)}${benBadge(s)}
+    <span class="mid">${num(s.last)}</span><span class="${cls(s.chg_pct)}">${s.chg > 0 ? "+" : ""}${num(s.chg)} (${pct(s.chg_pct)})</span>${rtBadge(s.rt)}${caChip(s, true)}${ixChips(s, true)}${benBadge(s)}
     <button class="close" data-close>✕ ESC</button></div>
   <div class="dtabs">${DTABS.map(([id, code, lab]) => `<button data-dtab="${id}" class="${S.dtab === id ? "on" : ""}" title="${lab}"><b>${code}</b> <span class="hide-m">${lab}</span></button>`).join("")}
     <span class="mut small hide-m" style="margin-left:auto">perintah: <b>${s.ticker} FA</b> · <b>${s.ticker} FS</b> · <b>${s.ticker} DCF</b></span>
@@ -2840,10 +2902,17 @@ async function openDetail(t, push = true, tab = "gp") {
   el.innerHTML = dHead(s) + `
   <div class="grid g21">
     <div class="stack">
-      <div class="panel"><h3>Chart Harian <span class="fn">candle · VWAP 20/50/200 hari · volume diwarnai arah flow</span></h3><div class="pb">
+      <div class="panel"><h3>Chart Harian <span class="fn">harga penutupan</span></h3><div class="pb">
         <div class="chart lg" id="d-px"><div class="legend" id="d-lg"></div></div></div></div>
       <div class="panel"><h3>Kumulatif Net Flow <span class="fn">Rp miliar · estimasi</span></h3><div class="pb"><div class="chart sm" id="d-nf"></div>
         <div class="note">Garis naik = transaksi lebih banyak terjadi di sisi beli (uang masuk); turun = uang keluar. Diestimasi dari harga & volume harian, bukan data broker.</div></div></div>
+      <div class="panel" id="d-quant"><h3>Grafik Kuantitatif <span class="fn">termasuk dividen · histori ±5 tahun</span></h3><div class="pb">
+        <div class="filters">${[[1, "1 thn"], [3, "3 thn"], [5, "5 thn"]].map(([y, l]) => `<button data-gpw="${y}" class="${(store.get("gpw", 1)) === y ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="qgrid">
+          <div><div class="qt">Kinerja vs IHSG <span class="mut">(awal = 100)</span></div><div class="chart sm" id="d-q1"></div></div>
+          <div><div class="qt">Drawdown dari puncak <span class="mut">(%)</span></div><div class="chart sm" id="d-q2"></div></div>
+          <div><div class="qt">Volatilitas 60 hari <span class="mut">(% per tahun)</span></div><div class="chart sm" id="d-q3"></div></div>
+        </div><div class="note" id="d-qn"></div></div></div>
       <div class="panel"><h3>Berita Terkait</h3><div class="pb">${S.d.news.filter((x) => x.tickers.includes(t)).slice(0, 8).map(newsItem).join("") || `<span class="mut">Tidak ada berita 14 hari terakhir.</span>`}</div></div>
     </div>
     <div class="stack">
@@ -2872,19 +2941,11 @@ async function openDetail(t, push = true, tab = "gp") {
   </div>`;
   // price chart
   const c = mkChart($("#d-px"), S.dcharts, { localization: { priceFormatter: (x) => num(x, 0) } });
-  const cs = c.addCandlestickSeries({ upColor: COL.up, downColor: COL.down, borderVisible: false, wickUpColor: COL.up, wickDownColor: COL.down, priceFormat: { type: "price", precision: 0, minMove: 1 } });
-  cs.setData(dates.map((tm, i) => ({ time: tm, open: s.series.o[i], high: s.series.h[i], low: s.series.l[i], close: s.series.c[i] })).filter((x) => x.close != null));
-  [["vw20", COL.s1, 0], ["vw50", COL.s2, 0], ["vw200", COL.s3, 2]].forEach(([k, col, st]) => {
-    if (!s.series[k]) return;
-    c.addLineSeries({ color: col, lineWidth: 1, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }).setData(ser(dates, s.series[k]));
-  });
-  const vs = c.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
-  c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
-  vs.setData(dates.map((tm, i) => ({ time: tm, value: s.series.v[i] || 0, color: (s.series.nf[i] || 0) >= 0 ? "rgba(46,189,107,.45)" : "rgba(240,71,79,.45)" })));
+  c.addAreaSeries({ lineColor: "#e6e6e6", topColor: "rgba(230,230,230,.12)", bottomColor: "rgba(230,230,230,0)", lineWidth: 2, priceLineVisible: false, priceFormat: { type: "price", precision: 0, minMove: 1 } })
+    .setData(ser(dates, s.series.c));
   c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 3 });
   const lg = $("#d-lg");
-  const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> O ${num(s.series.o[i])} H ${num(s.series.h[i])} L ${num(s.series.l[i])} C <b>${num(s.series.c[i])}</b> · Vol ${num((s.series.v[i] || 0) / 100)} lot · Flow <span class="${cls(s.series.nf[i])}">${rp(s.series.nf[i])}</span>
-    <i style="background:${COL.s1}"></i>VWAP 20H<i style="background:${COL.s2}"></i>VWAP 50H<i class="dash" style="color:${COL.s3}"></i>VWAP 200H`; };
+  const setLg = (i) => { lg.innerHTML = `<span class="mut">${dates[i]}</span> <b>${num(s.series.c[i])}</b> · Vol ${num((s.series.v[i] || 0) / 100)} lot · Flow <span class="${cls(s.series.nf[i])}">${rp(s.series.nf[i])}</span>`; };
   setLg(n - 1);
   c.subscribeCrosshairMove((q) => { const i = q && q.time ? dates.indexOf(q.time) : -1; setLg(i >= 0 ? i : n - 1); });
   let cum = 0; const cumv = s.series.nf.map((x) => (cum += x || 0));
@@ -2897,7 +2958,25 @@ async function openDetail(t, push = true, tab = "gp") {
   kseiLoad().then((K) => { const box = $("#d-ksei .pb"); if (!box || S.ticker !== t || S.dtab !== "gp") return; box.innerHTML = kseiBox(t, K); })
     .catch(() => { const box = $("#d-ksei .pb"); if (box) box.innerHTML = `<span class="mut small">Data KSEI belum tersedia.</span>`; });
   setupAI(s);
+  gpQuant(t);
 }
+async function gpQuant(t) {
+  let ix, P; try { [ix, P] = await Promise.all([pxGet("_ix"), pxGet(t)]); } catch { const n = $("#d-qn"); if (n) n.textContent = "Histori harga belum tersedia."; return; }
+  if (S.ticker !== t || S.dtab !== "gp" || !$("#d-q1")) return;
+  const yrs = store.get("gpw", 1), D = ix.d.length, A = d3Align(P.tr || P.c, D), M = d3Align(ix.ihsg, D), i0 = Math.max(A.f0, D - 1 - Math.round(252 * yrs));
+  const d = ix.d.slice(i0), a = A.c.slice(i0), m = M.c.slice(i0), a0 = a.find((v) => v > 0), m0 = m.find((v) => v > 0);
+  const rel = a.map((v) => (v > 0 ? (v / a0) * 100 : null)), relm = m.map((v) => (v > 0 ? (v / m0) * 100 : null));
+  const c1 = qChart($("#d-q1"), S.dcharts, { localization: { priceFormatter: (x) => num(x, 0) } });
+  c1.addLineSeries(lineOpt(COL.s2, { lineWidth: 1, lineStyle: 2 })).setData(ser(d, relm));
+  c1.addLineSeries(lineOpt("#e6e6e6")).setData(ser(d, rel)); c1.timeScale().fitContent();
+  const c2 = qChart($("#d-q2"), S.dcharts); ddArea(c2, ddSeries(a), d); c2.timeScale().fitContent();
+  const va = rollVol(A.c, 60).slice(i0), vm = rollVol(M.c, 60).slice(i0);
+  const c3 = qChart($("#d-q3"), S.dcharts); c3.addLineSeries(lineOpt(COL.s2, { lineWidth: 1, lineStyle: 2 })).setData(ser(d, vm)); c3.addLineSeries(lineOpt("#e6e6e6")).setData(ser(d, va)); c3.timeScale().fitContent();
+  const lastA = rel[rel.length - 1], lastM = relm[relm.length - 1], dd = ddSeries(a), ddNow = dd[dd.length - 1], ddMin = Math.min(...dd.filter((v) => v != null));
+  const n = $("#d-qn"); if (n) n.innerHTML = `Dalam ${yrs} tahun: ${t} <b class="${cls(lastA - 100)}">${pct(lastA / 100 - 1, 0)}</b> vs IHSG <span class="${cls(lastM - 100)}">${pct(lastM / 100 - 1, 0)}</span> (garis putus-putus biru = IHSG, tanpa dividen). Sekarang ${num(Math.abs(ddNow), 0)}% di bawah puncak; terdalam ${num(Math.abs(ddMin), 0)}%. Volatilitas 60 hari sekarang ${num(va[va.length - 1], 0)}%/thn vs IHSG ${num(vm[vm.length - 1], 0)}%.`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gpw]"); if (!b || S.dtab !== "gp" || !S.ticker) return; store.set("gpw", +b.dataset.gpw);
+  const y = $("#detail").scrollTop; openDetail(S.ticker, false, "gp").then(() => { $("#detail").scrollTop = y; }); });
 /* kepemilikan lokal vs asing (engine/ksei.py -> data/ksei.json) */
 let KSEI_P = null;
 function kseiLoad() {
