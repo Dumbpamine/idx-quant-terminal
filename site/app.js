@@ -480,7 +480,7 @@ async function tabCapm(s) {
   const T = (l, v, cl = "", sub = "") => `<div class="tile"><div class="l">${l}</div><div class="v ${cl}">${v}</div>${sub ? `<div class="small mut">${sub}</div>` : ""}</div>`;
   S.capm = { t: s.ticker, req, wacc };
   const ca = s.ca, CM = (S.d.market || {}).capm || {}, manual = cfg.rf != null || cfg.erp !== CAPM_ERP || cfg.win !== 2 || cfg.freq !== "w";
-  const auto = ca ? `<div class="callout${ca.l === "+" ? " up" : ca.l === "-" ? " red" : ""}" style="margin-bottom:10px"><b>Label otomatis:</b> ${caChip(s, true)} — alfa ${ca.a > 0 ? "+" : ""}${num(ca.a, 1)}%/thn (t = ${num(ca.t, 2)}), beta ${num(ca.b, 2)}.
+  const auto = ca ? `<div class="callout${ca.l === "+" ? " up" : ca.l === "-" ? " red" : ""}" style="margin-bottom:10px"><b>Label otomatis:</b> ${caChip(s, true) || `<span class="mut">tidak ada (belum signifikan)</span>`} — alfa ${ca.a > 0 ? "+" : ""}${num(ca.a, 1)}%/thn (t = ${num(ca.t, 2)}), beta ${num(ca.b, 2)}.
     ${ca.l === "+" ? "Kinerja <b>di atas</b> yang pantas untuk risikonya, dan cukup kuat untuk tidak dianggap kebetulan." : ca.l === "-" ? "Kinerja <b>di bawah</b> yang pantas untuk risikonya, dan cukup kuat untuk tidak dianggap kebetulan." : "Belum berbeda nyata dari nol — belum bisa disebut unggul atau tertinggal."}
     <span class="mut">Dihitung ulang otomatis tiap pembaruan data: 2 tahun mingguan, termasuk dividen, rf ${num(CM.rf, 2)}% (${esc(CM.rf_src || "")}).${manual ? " Angka di bawah memakai asumsimu sendiri, jadi bisa beda — klik <b>Reset</b> untuk kembali ke otomatis." : ""}</span></div>` : "";
   return `${auto}<div class="grid g21"><div class="stack">
@@ -824,9 +824,9 @@ function map3Draw(el, secItems, cval, cscale, ctext, size) {
 function caChip(s, full) {
   const c = s && s.ca; if (!c) return "";
   const C = (S.d.market || {}).capm || {}, tip = `Alfa Jensen CAPM ${c.a > 0 ? "+" : ""}${num(c.a, 1)}%/thn, t = ${num(c.t, 2)}, beta ${num(c.b, 2)} · ${C.win || "2 tahun mingguan"} · rf ${num(C.rf, 2)}% (${C.rf_src || ""}) · dihitung otomatis`;
-  if (c.l === "+") return `<span class="ixb ain" title="${esc(tip)} — alfa positif nyata: kinerja di atas yang 'pantas' untuk risikonya">α+ ${num(c.a, 0)}%</span>`;
-  if (c.l === "-") return `<span class="ixb aout" title="${esc(tip)} — alfa negatif nyata: kinerja di bawah yang 'pantas' untuk risikonya">α− ${num(Math.abs(c.a), 0)}%</span>`;
-  return full ? `<span class="ixb" title="${esc(tip)} — belum berbeda nyata dari nol">α ${c.a > 0 ? "+" : ""}${num(c.a, 0)}%</span>` : "";
+  if (c.l === "+") return `<span class="ixb ain" title="${esc(tip)} — alfa positif signifikan: kinerja di atas yang pantas untuk risikonya">α▲</span>`;
+  if (c.l === "-") return `<span class="ixb aout" title="${esc(tip)} — alfa negatif signifikan: kinerja di bawah yang pantas untuk risikonya">α▼</span>`;
+  return "";
 }
 
 /* ---- label anggota indeks & kandidat (engine/indices.py) ---- */
@@ -884,16 +884,16 @@ function rtRender(root) {
           <button data-rtig="1" class="${st.ig ? "on" : ""}" title="AAA sampai BBB">Layak investasi (≥ BBB)</button></div>
         ${(S.d.market || {}).ix ? `<div class="filters"><span class="mut small">Indeks</span>${[["", "Semua"], ["IDX30", "IDX30"], ["LQ45", "LQ45"], ["IDX80", "IDX80"], ["MSCI", "MSCI"], ["in", "Kandidat masuk"], ["out", "Rawan keluar"]]
           .map(([k, l]) => `<button data-rtix="${k}" class="${st.ix === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-        ${(S.d.market || {}).capm ? `<div class="filters"><span class="mut small">Alfa CAPM</span>${[["", "Semua"], ["+", "α+ nyata"], ["-", "α− nyata"]]
+        ${(S.d.market || {}).capm ? `<div class="filters"><span class="mut small">Alfa CAPM</span>${[["", "Semua"], ["+", "α▲ positif signifikan"], ["-", "α▼ negatif signifikan"]]
           .map(([k, l]) => `<button data-rtca="${k}" class="${(st.ca || "") === k ? "on" : ""}">${l}</button>`).join("")}<span class="mut small" style="margin-left:8px">rf ${num(S.d.market.capm.rf, 2)}% · ${esc(S.d.market.capm.rf_src || "")}</span></div>` : ""}
         <div class="filters"><select id="rt-sec"><option value="">Semua sektor</option>${secs.map((x) => `<option ${st.sec === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
           <input id="rt-q" value="${esc(st.q)}" placeholder="Cari kode / nama" autocomplete="off" spellcheck="false" style="width:150px">
           <span class="mut small" style="margin-left:6px">Urut</span>${RT_SORT.map(([k, l]) => `<button data-rts="${k}" class="${st.sort === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <div class="tw" style="max-height:640px;overflow:auto"><table><thead><tr><th>Saham</th><th>Nama</th><th>Indeks</th><th class="r" title="Alfa Jensen CAPM per tahun (2 thn mingguan, termasuk dividen); tebal = nyata (|t| ≥ 2)">Alfa</th><th>Rating</th><th class="r">Skor</th>
+        <div class="tw" style="max-height:640px;overflow:auto"><table><thead><tr><th>Saham</th><th>Nama</th><th>Indeks</th><th class="c" title="Alfa Jensen CAPM signifikan (|t| ≥ 2, 2 thn mingguan, termasuk dividen): ▲ positif, ▼ negatif">α</th><th>Rating</th><th class="r">Skor</th>
           ${Object.keys(RT_PIL).map((k) => `<th class="r" title="${RT_PIL[k]}">${{ neraca: "Neraca", profit: "Profit", growth: "Tumbuh", quality: "Kual. laba", stab: "Stabil", scale: "Skala" }[k]}</th>`).join("")}
           <th class="r">PER</th><th class="r">PBV</th><th class="r">ROE</th><th class="r">Yield</th><th class="r" title="Selisih harga sekarang ke perkiraan harga wajar (DCF)">vs wajar</th><th></th></tr></thead><tbody>
           ${rows.slice(0, 400).map((x) => `<tr data-t="${x.s.ticker}" data-rtfa="1" style="cursor:pointer"><td class="tk">${x.s.ticker}</td><td class="small" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.s.name || "")}</td>
-            <td class="nw">${ixChips(x.s, false)}</td><td class="r ${x.s.ca ? cls(x.s.ca.a) : ""}${x.s.ca && x.s.ca.l ? " b" : " mut"}" title="${x.s.ca ? `t = ${num(x.s.ca.t, 2)} · beta ${num(x.s.ca.b, 2)}` : ""}">${x.s.ca ? (x.s.ca.a > 0 ? "+" : "") + num(x.s.ca.a, 0) + "%" : "–"}</td><td>${rtBadge(x.rt)}</td><td class="r b">${num(x.rt.s)}</td>${Object.keys(RT_PIL).map((k) => pc(x.rt.p[k])).join("")}
+            <td class="nw">${ixChips(x.s, false)}</td><td class="c">${x.s.ca && x.s.ca.l === "+" ? `<b class="up" title="alfa positif signifikan">▲</b>` : x.s.ca && x.s.ca.l === "-" ? `<b class="down" title="alfa negatif signifikan">▼</b>` : ""}</td><td>${rtBadge(x.rt)}</td><td class="r b">${num(x.rt.s)}</td>${Object.keys(RT_PIL).map((k) => pc(x.rt.p[k])).join("")}
             <td class="r">${xr(x.f.pe)}</td><td class="r">${xr(x.f.pbv, 2)}</td><td class="r">${pr(x.f.roe)}</td><td class="r">${pr(dyield(x.s, x.f))}</td>
             <td class="r ${cls(x.up)}">${x.up == null ? "–" : (x.up > 0 ? "+" : "") + num(x.up, 0) + "%"}</td>
             <td class="small down" title="${esc((x.rt.cap || []).join(" · "))}">${x.rt.cap && x.rt.cap.length ? "rem" : ""}${x.rt.fin ? `<span class="mut" title="Bank/keuangan: dinilai dengan ukuran khusus"> keu</span>` : ""}</td></tr>`).join("")}
@@ -1455,7 +1455,7 @@ function vHelp(root) {
   <div class="panel"><h3>Isi Terminal</h3><div class="pb">
     <div class="about"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#FF0B0B"><rect width="8" height="8"/><rect x="10" width="8" height="8"/><rect y="10" width="8" height="8"/><rect x="20" y="10" width="8" height="8"/><rect x="10" y="20" width="8" height="8"/><rect x="20" y="20" width="8" height="8"/></g><g fill="#1E1E1E"><rect x="20" width="8" height="8"/><rect x="10" y="10" width="8" height="8"/><rect y="20" width="8" height="8"/></g></svg>
       <div><b>DUMBPAMINE · IDX TERMINAL</b><div class="mut small">Terminal saham BEI dari Dumbpamine, satu keluarga dengan <a href="https://dumbpamine.github.io/Macro-Terminal/">Macro Terminal</a> (makro global & lintas aset).</div></div></div>
-    <h4>Label alfa CAPM</h4><p><b>α+</b> / <b>α−</b> = alfa Jensen CAPM yang nyata (|t| ≥ 2): kinerja di atas / di bawah yang pantas untuk risikonya (beta). Dihitung ulang otomatis tiap pembaruan data dari 2 tahun return mingguan termasuk dividen, dengan bunga bebas risiko = yield SBN 10 tahun terbaru. Filter "Alfa CAPM" ada di F2 RATING.</p>
+    <h4>Label alfa CAPM</h4><p><b class="up">α▲</b> / <b class="down">α▼</b> = alfa Jensen CAPM yang signifikan (|t| ≥ 2): kinerja di atas / di bawah yang pantas untuk risikonya (beta). Dihitung ulang otomatis tiap pembaruan data dari 2 tahun return mingguan termasuk dividen, dengan bunga bebas risiko = yield SBN 10 tahun terbaru. Filter "Alfa CAPM" ada di F2 RATING.</p>
     <h4>Label indeks, dividen, SBN & KSEI</h4><p>Lencana <b>IDX30 / LQ45 / IDX80 / MSCI</b> di halaman saham & F2 RATING (filter "Indeks"); <b>+LQ45?</b> = perkiraan kandidat masuk, <b>−LQ45?</b> = rawan keluar (perkiraan dari likuiditas 12 bulan & kapitalisasi free float, bukan kepastian). Return di PORT, CAPM & tab 3D sudah <b>termasuk dividen</b> (total return). Bunga bebas risiko CAPM bawaan = <b>yield SBN 10 tahun</b> (F5 MAKRO). Panel <b>Kepemilikan Lokal vs Asing</b> (data bulanan KSEI) ada di halaman saham di bawah Money Flow.</p>
     <h4>F1 · MKT — Pasar</h4><p>IHSG dengan MA50/MA200, rezim pasar (6 faktor: IHSG vs MA200, MA50 vs MA200, breadth, volatilitas, rupiah), rotasi sektor menurut estimasi aliran dana, saham paling naik/turun, event 14 hari ke depan, dan ringkasan sentimen. <b>Rotasi Sektor 3D</b>: kinerja relatif tiap sektor ±2 tahun (kumulatif atau momentum 3 bulan) sebagai pita 3D.</p>
     <h4>F2 · RATING — Rating kualitas saham</h4><p>Semua saham yang punya laporan keuangan, diberi Rating Kualitas Dumbpamine AAA–CCC; filter per rating, sektor & "layak investasi", urut per pilar, sebaran rating, rating vs risiko 12 bulan, rata-rata per sektor. Klik saham untuk rinciannya di tab FA. <b>Peta Saham 3D</b>: tiap saham jadi titik di ruang 3 sumbu yang bisa dipilih (preset kualitas, risiko & imbal hasil, kualitas vs harga, skor vs kejatuhan), warna = rating.</p>

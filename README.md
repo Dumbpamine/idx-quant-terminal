@@ -306,7 +306,7 @@ JURNAL & TRACK hanya tampil di perangkat yang sudah menjalankan perintah `PEMILI
 
 ## Label alfa CAPM & grafik pendukung (v0.41, Des 2026)
 
-- **Alfa CAPM per saham** (`engine/run.py`, setelah makro): tiap run (±30 menit saat bursa buka) beta & alfa Jensen dihitung dari ±104 return mingguan (Jumat) indeks total return saham (dividen diinvestasikan ulang) vs IHSG, dikurangi rf mingguan dari yield SBN 10 tahun terbaru (BI Rate bila tidak ada). Label `α+` bila alfa > 0 dan t ≥ 2, `α−` bila alfa < 0 dan t ≤ −2 (`stocks[].ca` = {a %/thn, t, b, n, l}; ringkasan di `market.capm`). Premi risiko ekuitas tetap 6,69% (Damodaran, Jan 2026) — tidak ada sumber real-time.
+- **Alfa CAPM per saham** (`engine/run.py`, setelah makro): tiap run (±30 menit saat bursa buka) beta & alfa Jensen dihitung dari ±104 return mingguan (Jumat) indeks total return saham (dividen diinvestasikan ulang) vs IHSG, dikurangi rf mingguan dari yield SBN 10 tahun terbaru (BI Rate bila tidak ada). Label `α▲` bila alfa > 0 dan t ≥ 2, `α▼` bila alfa < 0 dan t ≤ −2 (tanpa angka; saham tidak signifikan tidak diberi label) (`stocks[].ca` = {a %/thn, t, b, n, l}; ringkasan di `market.capm`). Premi risiko ekuitas tetap 6,69% (Damodaran, Jan 2026) — tidak ada sumber real-time.
 - **Chart**: IHSG tanpa MA; chart saham garis harga penutupan. Grafik pendukung: F1 MKT (drawdown IHSG 5 thn, volatilitas IHSG 60 hari, indeks sentimen BEI 2 thn) dan halaman saham (kinerja vs IHSG, drawdown, volatilitas 60 hari; 1/3/5 thn, termasuk dividen).
 - **QM**: Monte Carlo tanpa TP/SL (tabel peluang naik/turun 5–20% di akhir horizon); ringkasan per model "Sekarang … / Kondisi terbaik …".
 
