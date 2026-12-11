@@ -2906,7 +2906,7 @@ function kseiLoad() {
   return KSEI_P;
 }
 function kseiBox(t, K) {
-  const x = K && K.s && K.s[t]; if (!x) return `<span class="mut small">Data KSEI belum tersedia untuk ${t}${K && K.asof ? ` (data per ${esc(K.asof)})` : ""}.</span>`;
+  const x = K && K.s && K.s[t]; if (!x) return `<span class="mut small">Data KSEI belum tersedia untuk ${t}${K && K.asof ? ` (data per ${esc(K.asof)})` : K && K.err ? " — pengambilan data dari KSEI sedang gagal, dicoba lagi otomatis" : ""}.</span>`;
   const h = (K.h || {})[t] || [], ds = K.d || [], n = h.length;
   const ch = (k) => (n > k && h[n - 1] != null && h[n - 1 - k] != null ? h[n - 1] - h[n - 1 - k] : null);
   const pp = (v) => (v == null ? "–" : (v > 0 ? "+" : "") + num(v, 2) + " poin");

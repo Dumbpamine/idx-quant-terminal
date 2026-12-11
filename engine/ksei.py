@@ -91,7 +91,7 @@ def _payload(tr: dict) -> dict:
     for t in (last.get("s") or {}):
         h[t] = [tr["m"][d].get(t) for d in ds]
     return {"asof": last.get("d"), "types": TYPES, "lab": LAB, "s": last.get("s") or {}, "d": ds, "h": h,
-            "src": "KSEI — Kepemilikan Efek (Lokal-Asing), bulanan"}
+            "src": "KSEI — Kepemilikan Efek (Lokal-Asing), bulanan", "err": tr.get("err")}
 
 
 def update(tickers: list[str], now=None, demo: bool = False) -> dict:
@@ -123,12 +123,14 @@ def update(tickers: list[str], now=None, demo: bool = False) -> dict:
                 got += 1
             tr["m"] = {k: tr["m"][k] for k in sorted(tr["m"])[-KEEP_MONTHS:]}
             tr["checked"] = today
+            tr["err"] = None
             TRACK.parent.mkdir(parents=True, exist_ok=True)
             TRACK.write_text(json.dumps(tr, separators=(",", ":")))
             log.info("KSEI: %d file baru diunduh | bulan tersimpan %s | terakhir %s (%d saham)", got, len(tr["m"]),
                      (tr.get("last") or {}).get("d"), len((tr.get("last") or {}).get("s") or {}))
         except Exception as e:  # noqa: BLE001
-            log.warning("KSEI gagal diperbarui (%s) — memakai data tersimpan %s", e, (tr.get("last") or {}).get("d"))
+            tr["err"] = f"{type(e).__name__}: {str(e)[:400]}"
+            log.warning("KSEI gagal diperbarui (%s) — memakai data tersimpan %s", tr["err"], (tr.get("last") or {}).get("d"))
     return _payload(tr)
 
 
