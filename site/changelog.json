@@ -2,6 +2,16 @@
  "note": "Riwayat pembaruan IDX Quant Terminal, terbaru di atas. Jenis: fitur = hal baru di dashboard, model = perubahan aturan sinyal/backtest, riset = uji yang hasilnya dicatat (diterapkan atau tidak), perbaikan = bug/data.",
  "items": [
   {
+   "v": "0.40.2",
+   "d": "2026-12-11",
+   "t": "Kandidat indeks lebih ketat + label HSC",
+   "k": "perbaikan",
+   "x": [
+    "86 saham HSC yang diketahui (82 saham keluar IHSG 2 Nov 2026 + 4 dari evaluasi insidental 18 Nov) tidak bisa jadi kandidat dan diberi label HSC di halaman saham",
+    "Kandidat masuk harus kuat di likuiditas DAN kapitalisasi free float; rawan keluar harus lemah di keduanya (mengurangi label palsu akibat data free float Yahoo)"
+   ]
+  },
+  {
    "v": "0.40.1",
    "d": "2026-12-11",
    "t": "Kepemilikan KSEI: porsi publik vs total",

@@ -27,6 +27,7 @@ def build(F: dict, fund: dict, tickers: list[str]) -> tuple[dict, dict]:
     """Return (per_saham, ringkasan). per_saham[t] = {"m": [indeks anggota], "c": {indeks: "in"|"out"}, "r": peringkat}."""
     cfg = load()
     mem = {k: set(v["saham"]) for k, v in cfg["idx"].items()}
+    hsc = set((cfg.get("hsc") or {}).get("saham", []))
     val = (F["c"] * F["v"]).iloc[-250:]
     adv = val.mean()
     tdays = (F["v"].iloc[-250:] > 0).sum()
@@ -48,6 +49,7 @@ def build(F: dict, fund: dict, tickers: list[str]) -> tuple[dict, dict]:
     D["rm"] = D["ffmc"].rank(ascending=False)
     D["rank"] = ((D["rv"] + D["rm"]) / 2).rank(method="first")
     D["lowff"] = D["ffr"] < 0.10
+    D["hsc"] = [t in hsc for t in D.index]
     per: dict = {}
     for t in tickers:
         m = [k for k in ("IDX30", "LQ45", "IDX80", "MSCI", "MSCIS") if t in mem.get(k, ())]
@@ -60,10 +62,12 @@ def build(F: dict, fund: dict, tickers: list[str]) -> tuple[dict, dict]:
             isin = t in mem[k]
             if k == "IDX30" and t not in mem["LQ45"]:   # IDX30 dipilih dari anggota LQ45
                 continue
-            if not isin and r["rank"] <= n * 0.85 and not r["lowff"]:
+            # masuk: kuat di KEDUA ukuran (likuiditas & kapitalisasi free float), bukan HSC, free float memadai
+            if not isin and r["rank"] <= n * 0.85 and r["rv"] <= n and r["rm"] <= n and not r["lowff"] and not r["hsc"]:
                 ins.append((t, int(r["rank"])))
-            elif isin and (r["rank"] > n * 1.4 or r["lowff"]):
-                outs.append((t, int(r["rank"]), "free float < 10%" if r["lowff"] else "peringkat likuiditas & kapitalisasi turun"))
+            # rawan keluar: masuk daftar HSC, atau lemah di KEDUA ukuran (satu ukuran saja bisa karena data free float Yahoo meleset)
+            elif isin and (r["hsc"] or (r["rv"] > n * 1.3 and r["rm"] > n * 1.3)):
+                outs.append((t, int(r["rank"]), "masuk daftar HSC" if r["hsc"] else "likuiditas & kapitalisasi free float sama-sama turun"))
         for t, rk in ins:
             per.setdefault(t, {}).setdefault("c", {})[k] = "in"
         for t, rk, why in outs:
@@ -73,9 +77,11 @@ def build(F: dict, fund: dict, tickers: list[str]) -> tuple[dict, dict]:
         per.setdefault(t, {})["r"] = int(r["rank"])
         if r["lowff"]:
             per[t]["ff"] = round(float(r["ffr"]) * 100, 1)
+        if r["hsc"]:
+            per[t]["hsc"] = 1
     summ = {"idx": {k: {kk: v.get(kk) for kk in ("nama", "n", "berlaku", "sampai", "catatan", "sebagian")} | {"jumlah": len(v["saham"])}
                     for k, v in cfg["idx"].items()},
-            "jadwal": cfg.get("jadwal", {}), "cand": cand, "ranked": int(len(D))}
+            "jadwal": cfg.get("jadwal", {}), "cand": cand, "ranked": int(len(D)), "hsc": len(hsc), "hsc_note": (cfg.get("hsc") or {}).get("catatan")}
     log.info("Indeks: anggota %s | kandidat masuk %s | rawan keluar %s | %d saham diperingkat",
              {k: len(v["saham"]) for k, v in cfg["idx"].items()}, {k: [x[0] for x in v["in"]] for k, v in cand.items()},
              {k: [x[0] for x in v["out"]] for k, v in cand.items()}, len(D))

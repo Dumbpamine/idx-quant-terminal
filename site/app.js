@@ -792,7 +792,7 @@ function ixChips(s, full) {
   const x = s && s.ix; if (!x) return "";
   const m = x.m || [], bei = ["IDX30", "LQ45", "IDX80"].find((k) => m.includes(k)), ms = m.includes("MSCI") ? "MSCI" : m.includes("MSCIS") ? "MSCIS" : null;
   const show = full ? m : [bei, ms].filter(Boolean);
-  return show.map((k) => `<span class="ixb${k.startsWith("MSCI") ? " ms" : ""}" title="Anggota ${esc(IXN(k))}">${IXL[k]}</span>`).join("") +
+  return show.map((k) => `<span class="ixb${k.startsWith("MSCI") ? " ms" : ""}" title="Anggota ${esc(IXN(k))}">${IXL[k]}</span>`).join("") + (full && x.hsc ? `<span class="ixb cout" title="Masuk daftar konsentrasi kepemilikan tinggi (HSC) BEI — dikecualikan dari IHSG & indeks BEI">HSC</span>` : "") +
     Object.entries(x.c || {}).filter(([k]) => full || k !== "IDX80" || !bei).map(([k, v]) => v === "in"
       ? `<span class="ixb cin" title="Perkiraan kandidat MASUK ${k} di evaluasi berikutnya (likuiditas 12 bulan & kapitalisasi free float) — bukan kepastian">+${k}?</span>`
       : `<span class="ixb cout" title="Perkiraan RAWAN KELUAR dari ${k}${x.ff != null ? ` — free float ±${num(x.ff, 1)}%` : ""} — bukan kepastian">−${k}?</span>`).join("");
@@ -805,7 +805,7 @@ function ixPanel() {
     ${Object.entries(X.idx).map(([k, v]) => `<tr><td><span class="ixb${k.startsWith("MSCI") ? " ms" : ""}">${IXL[k]}</span> ${esc(v.nama)}</td><td class="r">${v.jumlah}${v.sebagian ? `<span class="amb" title="${esc(v.catatan || "")}">/${v.n}*</span>` : v.jumlah !== v.n ? `<span class="amb" title="${esc(v.catatan || "")}">/${v.n}*</span>` : ""}</td><td class="mut">${esc(v.berlaku || "")}${v.sampai ? ` s/d ${esc(v.sampai)}` : ""}</td></tr>`).join("")}
     </tbody></table>
     ${["LQ45", "IDX30", "IDX80"].map((k) => X.cand[k] ? `<div style="margin-top:8px"><b>${k}</b> · <span class="up">kandidat masuk:</span> ${lk(X.cand[k].in.slice(0, 8))}<br><span class="down">rawan keluar:</span> ${lk(X.cand[k].out.slice(0, 8))}</div>` : "").join("")}
-    <div class="note">Kandidat = peringkat gabungan rata-rata nilai transaksi 12 bulan & kapitalisasi free float (data Yahoo), saham free float &lt; 10% tidak dihitung masuk karena berpotensi masuk daftar konsentrasi kepemilikan tinggi (HSC). BEI juga menilai frekuensi transaksi, kondisi keuangan & HSC resmi, jadi hasil aslinya bisa beda. ${esc((X.jadwal || {}).BEI || "")}.
+    <div class="note">Kandidat masuk = bukan anggota tapi masuk peringkat atas di <b>kedua</b> ukuran: rata-rata nilai transaksi 12 bulan & kapitalisasi free float (data Yahoo). Rawan keluar = anggota yang lemah di kedua ukuran, atau masuk daftar HSC. ${X.hsc ? `${X.hsc} saham HSC yang diketahui dikecualikan.` : ""} Daftar HSC resmi BEI lebih luas (300+ saham) dan tidak bisa diambil otomatis, jadi saham konglomerasi berkonsentrasi tinggi masih bisa muncul sebagai kandidat — cek dulu sebelum dipakai. ${esc((X.jadwal || {}).BEI || "")}.
     <br><b>MSCI:</b> ${esc((X.jadwal || {}).MSCI || "")} — karena itu tidak ada kandidat masuk MSCI. ${Object.values(X.idx).filter((v) => v.catatan).map((v) => "* " + esc(v.catatan)).join(" ")}</div></div></div>`;
 }
 
