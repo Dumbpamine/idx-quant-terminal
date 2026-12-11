@@ -297,6 +297,13 @@ Tiga grafik 3D (Plotly gl3d 4.3.1, MIT, di `site/vendor/` dan baru diunduh saat 
 ### Mode pemilik (v0.39.2)
 JURNAL & TRACK hanya tampil di perangkat yang sudah menjalankan perintah `PEMILIK <kode>` (kode tidak disimpan di repo, hanya hash SHA-256-nya; status disimpan di localStorage perangkat itu; `PEMILIK OFF` mematikan). Ini hanya menyembunyikan menu — situs statis dan repo publik, jadi bukan pengaman. Isi jurnal memang hanya ada di browser tempat ia dicatat; `track/idx.json` (track record model) tetap publik di repo.
 
+## Indeks, total return, yield SBN & KSEI (v0.40, Des 2026)
+
+- **Label indeks** — `engine/indices.json` (diperbarui manual tiap evaluasi): IDX30 & LQ45 & IDX80 (BEI, berlaku s/d 29 Jan 2027), MSCI Indonesia Standard (7 saham) & Small Cap (baru 11 dari 28 terverifikasi), efektif 1 Des 2026. `engine/indices.py` memeringkat saham dari rata-rata nilai transaksi 12 bulan & kapitalisasi free float (Yahoo `floatShares`), syarat histori ≥ 3 bulan & bertransaksi ≥ 75% hari: kandidat masuk = bukan anggota & peringkat ≤ 0,85 × jumlah anggota; rawan keluar = anggota dengan peringkat > 1,4 × jumlah anggota atau free float < 10% (proksi HSC). MSCI tidak dihitung kandidatnya karena MSCI membekukan penambahan saham Indonesia dan sedang berkonsultasi soal penurunan status pasar (keputusan paling lambat 30 Juni 2027).
+- **Total return** — `yf.download(actions=True)`; dividen tunai per tanggal ex disimpan renggang di `site/data/px/<T>.json` (`dv`), browser membangun indeks total return (dividen diinvestasikan ulang). Dipakai PORT, CAPM, tab 3D. Dividen > 60% harga sebelumnya dianggap salah data.
+- **Yield SBN** — `makro.sbn_yields()` membaca tabel yield SBN 2/5/10 tahun di halaman AsianBondsOnline (ADB); riwayat harian di `track/sbn.json`. Jadi rf bawaan CAPM (BI Rate bila belum ada).
+- **Kepemilikan KSEI** — `engine/ksei.py` mengunduh ZIP "Kepemilikan Efek (Lokal-Asing)" bulanan dari web.ksei.co.id (13 bulan terakhir, dicek sekali sehari), membaca kolom Local/Foreign per tipe investor dari header file; riwayat % asing di `track/ksei.json`, data tampilan di `site/data/ksei.json`.
+
 ## Keterbatasan (penting)
 - **Fundamental (DES/FA)** diambil dari Yahoo Finance seminggu sekali untuk saham dengan nilai transaksi ≥ Rp1 M/hari; sebagian saham tidak punya datanya, dan angkanya tidak dipakai untuk sinyal. Emiten yang melapor dalam USD ditampilkan dalam mata uang laporannya.
 - **Harga wajar (tab DCF)** adalah hitungan otomatis dengan asumsi seragam (WACC 11%, terminal 4%, biaya ekuitas 13%), bukan riset emiten: sangat peka terhadap asumsi, DCF tidak dihitung untuk bank/keuangan dan emiten dengan arus kas bebas negatif, dan tidak dipakai untuk sinyal.

@@ -55,7 +55,7 @@ jobs:
         run: |
           git config user.name "idxq-bot"
           git config user.email "idxq-bot@users.noreply.github.com"
-          for f in engine/idx_universe.json track/idx.json track/narasi.json; do [ -f "$f" ] && git add "$f"; done
+          for f in engine/idx_universe.json track/idx.json track/narasi.json track/ksei.json track/sbn.json; do [ -f "$f" ] && git add "$f"; done
           git diff --cached --quiet && exit 0
           git commit -q -m "Update daftar saham / track record"
           for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q && break; sleep 5; done || true

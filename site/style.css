@@ -448,3 +448,12 @@ footer .ft-brand{color:var(--wm);font-weight:700;letter-spacing:2px}
 .p3d.p3full{position:fixed!important;inset:0;width:100vw!important;height:100vh!important;height:100dvh!important;z-index:9999;margin:0;border:0}
 body.p3lock{overflow:hidden}
 .flownote{font-size:11px;color:#d9a441;border:1px solid #3a2c10;background:#140f05;padding:5px 8px;margin:0 0 8px;line-height:1.45}
+/* label indeks & kepemilikan KSEI */
+.ixb{display:inline-block;font:600 10px "JetBrains Mono",monospace;letter-spacing:.03em;padding:1px 5px;margin-left:4px;border:1px solid #3a3a3a;color:#d0d0d0;background:#111;vertical-align:middle;white-space:nowrap}
+.ixb.ms{border-color:#2e5f8a;color:#9fd0ff}
+.ixb.cin{border-color:#1f7a45;color:#4fd18b;border-style:dashed}
+.ixb.cout{border-color:#8a2a2a;color:#ff7a7a;border-style:dashed}
+td .ixb:first-child{margin-left:0}
+td.nw{white-space:nowrap}
+.kbar{height:8px;background:#5a5a5a;min-width:1px}
+.kbar.as{background:var(--brand,#FF0B0B)}

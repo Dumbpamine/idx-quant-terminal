@@ -11,6 +11,7 @@ import requests
 
 log = logging.getLogger("data")
 FIELDS = ["Open", "High", "Low", "Close", "Volume"]
+XFIELDS = FIELDS + ["Dividends"]   # dividen tunai per lembar di tanggal ex (actions=True) — untuk total return
 
 
 # ------------------------------------------------------------------ Yahoo
@@ -21,7 +22,7 @@ def _split_download(df: pd.DataFrame, symbols: list[str]) -> dict[str, pd.DataFr
         return out
     if not isinstance(df.columns, pd.MultiIndex):
         if len(symbols) == 1:
-            out[symbols[0]] = df[[c for c in FIELDS if c in df.columns]].copy()
+            out[symbols[0]] = df[[c for c in XFIELDS if c in df.columns]].copy()
         return out
     lv0 = set(df.columns.get_level_values(0))
     for s in symbols:
@@ -29,7 +30,7 @@ def _split_download(df: pd.DataFrame, symbols: list[str]) -> dict[str, pd.DataFr
             sub = df[s] if s in lv0 else df.xs(s, axis=1, level=1)
         except KeyError:
             continue
-        sub = sub[[c for c in FIELDS if c in sub.columns]].copy()
+        sub = sub[[c for c in XFIELDS if c in sub.columns]].copy()
         sub = sub.dropna(subset=["Close"])
         if len(sub):
             out[s] = sub
@@ -55,7 +56,7 @@ def fetch_yahoo(symbols: list[str], period: str = "5y", retries: int = 3, chunk:
         part = symbols[i:i + chunk]
         for attempt in range(retries):
             try:
-                df = yf.download(part, **span, interval="1d", group_by="ticker",
+                df = yf.download(part, **span, interval="1d", group_by="ticker", actions=True,
                                  auto_adjust=False, threads=True, progress=False, timeout=30)
                 got = _split_download(df, part)
                 if got:
@@ -71,12 +72,12 @@ def fetch_yahoo(symbols: list[str], period: str = "5y", retries: int = 3, chunk:
         _time.sleep(2)
         for s in missing[:max_single_retry]:
             try:
-                one = yf.download(s, **span, interval="1d", auto_adjust=False,
+                one = yf.download(s, **span, interval="1d", auto_adjust=False, actions=True,
                                   threads=False, progress=False, timeout=30)
                 if one is not None and not one.empty:
                     if isinstance(one.columns, pd.MultiIndex):
                         one.columns = one.columns.get_level_values(0)
-                    one = one[[c for c in FIELDS if c in one.columns]].dropna(subset=["Close"])
+                    one = one[[c for c in XFIELDS if c in one.columns]].dropna(subset=["Close"])
                     if len(one):
                         res[s] = one
             except Exception:  # noqa: BLE001
@@ -147,7 +148,18 @@ def build_panels(frames: dict[str, pd.DataFrame], tickers: list[str]) -> dict[st
         panels[f] = panels[f].where(panels[f] > 0, c)
     panels["High"] = np.maximum(panels["High"], panels["Close"])
     panels["Low"] = np.minimum(panels["Low"], panels["Close"])
+    panels["Dividends"] = dividend_panel(frames, tickers, idx, c)
     return panels
+
+
+def dividend_panel(frames, tickers, idx, close) -> pd.DataFrame:
+    """Dividen tunai per lembar di tanggal ex (0 = tidak ada). Angka > 60% harga penutupan sebelumnya dianggap
+    salah data Yahoo (mis. salah mata uang) dan dibuang."""
+    cols = {t: frames[t]["Dividends"] for t in tickers if t in frames and "Dividends" in frames[t]}
+    dv = pd.DataFrame(cols).reindex(index=idx, columns=close.columns).fillna(0.0).clip(lower=0)
+    prev = close.shift(1)
+    bad = (dv > 0.6 * prev) & (dv > 0)
+    return dv.where(~bad, 0.0)
 
 
 # ------------------------------------------------------------------ BEI foreign flow
@@ -270,6 +282,14 @@ def demo_data(universe: dict, macro: dict, days: int = 1260, seed: int = 7, end:
         out["Open"][t] = rt(opn)
         out["Volume"][t] = np.round(vol / 100) * 100
     panels = {f: pd.DataFrame(out[f], index=idx) for f in FIELDS}
+    # dividen sintetis: ±45% saham membagi dividen tahunan 2–8% (untuk menguji total return di mode demo)
+    dv = pd.DataFrame(0.0, index=idx, columns=panels["Close"].columns)
+    for k, t in enumerate(dv.columns):
+        if rng.random() < 0.45:
+            y, off = rng.uniform(0.02, 0.08), int(rng.integers(20, 230))
+            for d in range(off, len(idx), 252):
+                dv.iat[d, k] = round(float(panels["Close"].iat[max(0, d - 1), k]) * y, 1)
+    panels["Dividends"] = dv
     panels["High"] = np.maximum(np.maximum(panels["High"], panels["Close"]), panels["Open"])
     panels["Low"] = np.minimum(np.minimum(panels["Low"], panels["Close"]), panels["Open"])
 

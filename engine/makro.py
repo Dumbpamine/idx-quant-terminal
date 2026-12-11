@@ -12,8 +12,10 @@ Hasil di-cache sekali per hari di .cache/makro.json.
 """
 from __future__ import annotations
 
+import html as _html
 import io
 import json
+import re
 import logging
 import math
 from datetime import datetime, timedelta, timezone
@@ -36,6 +38,48 @@ def _f(x, d=3):
         return None if not math.isfinite(x) else round(x, d)
     except Exception:  # noqa: BLE001
         return None
+
+
+ADB_URL = "https://asianbondsonline.adb.org/economy/?economy=ID"
+SBN_TRACK = Path(__file__).resolve().parents[1] / "track" / "sbn.json"
+
+
+def sbn_yields() -> dict:
+    """Yield SBN (obligasi pemerintah rupiah) 2/5/10 tahun dari tabel AsianBondsOnline (ADB), halaman publik."""
+    r = requests.get(ADB_URL, headers=UA, timeout=40)
+    r.raise_for_status()
+    txt = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", r.text)))
+    i0 = txt.find("Govt. Bond Yields")
+    seg = txt[i0:i0 + 1500] if i0 >= 0 else txt
+    out = {}
+    for ten in ("2", "5", "10"):
+        m = re.search(rf"\b{ten} Year\s+(\d{{1,2}}\.\d{{1,4}})", seg)
+        if m:
+            out["y" + ten] = float(m.group(1))
+    d = re.search(r"Close of ([A-Z][a-z]+ \d{1,2}, \d{4})", txt)
+    out["asof"] = datetime.strptime(d.group(1), "%B %d, %Y").date().isoformat() if d else None
+    if not (2 < (out.get("y10") or 0) < 25):
+        raise ValueError("yield 10 tahun tidak terbaca dari halaman ADB")
+    return out
+
+
+def sbn_track(y: dict | None, today: str) -> dict:
+    """Simpan riwayat harian yield SBN di track/sbn.json (di-commit workflow) lalu kembalikan blok untuk makro.json."""
+    try:
+        tr = json.loads(SBN_TRACK.read_text())
+    except Exception:  # noqa: BLE001
+        tr = {"h": []}
+    if y:
+        d = y.get("asof") or today
+        tr["h"] = [r for r in tr["h"] if r[0] != d] + [[d, y.get("y2"), y.get("y5"), y.get("y10")]]
+        tr["h"] = sorted(tr["h"])[-1500:]
+        SBN_TRACK.parent.mkdir(parents=True, exist_ok=True)
+        SBN_TRACK.write_text(json.dumps(tr, separators=(",", ":")))
+    if not tr["h"]:
+        return {}
+    last = tr["h"][-1]
+    return {"now": last[3], "y2": last[1], "y5": last[2], "asof": last[0], "hist": [[r[0], r[3]] for r in tr["h"]][-500:],
+            "stale": not bool(y), "src": "AsianBondsOnline (ADB), yield SBN rupiah 10 tahun"}
 
 
 def _csv(url, timeout=40) -> pd.DataFrame:
@@ -188,13 +232,13 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
         try:
             c = json.loads(cp.read_text())
             nn = len((narasi or {}).get("days") or [])
-            if c.get("v") == 2 and c.get("day") == today and c.get("ok") and abs((c.get("nar_n") or 0) - nn) <= 5:
+            if c.get("v") == 3 and c.get("day") == today and c.get("ok") and abs((c.get("nar_n") or 0) - nn) <= 5:
                 return c
         except Exception:  # noqa: BLE001
             pass
     if demo:
         return demo_payload(now)
-    out = {"v": 2, "day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": [], "nar_n": len((narasi or {}).get("days") or [])}
+    out = {"v": 3, "day": today, "asof": now.isoformat(timespec="minutes"), "src": {}, "warn": [], "nar_n": len((narasi or {}).get("days") or [])}
     bi_m = fed_m = cpi_m = None
     cur: dict = {}
     try:
@@ -275,7 +319,20 @@ def build(cache_dir=None, now=None, demo=False, ihsg: pd.Series | None = None, n
             out["press"] = pr
     except Exception as e:  # noqa: BLE001
         out["warn"].append(f"tekanan politik gagal: {e}")
+    y = None
+    try:
+        y = sbn_yields()
+    except Exception as e:  # noqa: BLE001
+        out["warn"].append(f"yield SBN gagal: {e}")
+    try:
+        sb = sbn_track(y, today)
+        if sb:
+            out["sbn"] = sb
+            out["src"]["sbn"] = sb["src"]
+    except Exception as e:  # noqa: BLE001
+        out["warn"].append(f"riwayat yield SBN gagal: {e}")
     out["ok"] = bool(out.get("rates")) and bool(out.get("outlook")) and bool(out.get("press"))
+    log.info("Makro: SBN 10 th %s (%s)", (out.get("sbn") or {}).get("now"), (out.get("sbn") or {}).get("asof"))
     log.info("Makro: BI %s, Fed %s, inflasi %s, arah BI %s, tekanan politik %s | peringatan: %s",
              (out.get("rates") or {}).get("bi", {}).get("now"), (out.get("rates") or {}).get("fed", {}).get("now"), (out.get("infl") or {}).get("now"),
              (out.get("outlook") or {}).get("label"), (out.get("press") or {}).get("now"), "; ".join(out["warn"]) or "-")
@@ -304,6 +361,8 @@ def demo_payload(now) -> dict:
     D = drivers(cpi[-2], cpi[-2] - cpi[-5], 2.1, -0.25, bi[-1] - fed[-1], bi[-1] - bi[-4])
     sc = sum(x[2] for x in D)
     return {"day": now.date().isoformat(), "asof": now.isoformat(timespec="minutes"), "ok": True, "warn": ["SIMULASI"], "src": {"demo": "data simulasi"},
+            "sbn": {"now": round(float(bi[-1]) + 1.4, 2), "y2": round(float(bi[-1]) + 0.6, 2), "y5": round(float(bi[-1]) + 1.0, 2), "asof": str(now.date()), "stale": False,
+                    "hist": [[str(d.date()), round(float(v) + 1.4, 2)] for d, v in zip(months, bi)], "src": "data simulasi"},
             "rates": {"bi": {"now": float(bi[-1]), "asof": str(now.date()), "since": str(months[-4].date()), "prev": float(bi[-5]), "hist": [[str(d.date())[:7], float(v)] for d, v in zip(months, bi)]},
                       "fed": {"now": float(fed[-1]), "asof": str(now.date()), "since": str(months[-8].date()), "prev": float(fed[-9]), "hist": [[str(d.date())[:7], float(v)] for d, v in zip(months, fed)]},
                       "spread": float(bi[-1] - fed[-1])},

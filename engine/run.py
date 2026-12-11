@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import narasi, makro, rating
+from . import narasi, makro, rating, indices, ksei
 from . import backtest, crypto, data, features, notify, regime, sentiment, signals
 from . import sectsent
 from . import beneish, flowx, fundamentals, globalmkt, prob, qmodels, sentlive, sentmkt, track, volmc
@@ -27,7 +27,7 @@ from .idx_rules import WIB, market_status, rules_table
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("run")
-VERSION = "0.39.3"
+VERSION = "0.40.0"
 
 
 def load_cfg(path: Path) -> dict:
@@ -434,6 +434,14 @@ def main(argv=None):
         log.info("Metrik risiko 12 bln (beta/vol/return/DD): %d saham", nrk)
     except Exception as e:  # noqa: BLE001
         log.warning("Metrik risiko 12 bln dilewati: %s", e)
+    try:     # label indeks (IDX30/LQ45/IDX80/MSCI) + perkiraan kandidat masuk/keluar indeks BEI
+        IX, ixsum = indices.build(F, fund, [s_["ticker"] for s_ in stocks])
+        for s_ in stocks:
+            if s_["ticker"] in IX:
+                s_["ix"] = IX[s_["ticker"]]
+        market["ix"] = ixsum
+    except Exception as e:  # noqa: BLE001
+        log.warning("Label indeks dilewati: %s", e)
     fund = {t: {**q, "rt": RT.get(t)} for t, q in fund.items()}        # salinan: cache fundamental tidak ikut berubah
     fund_out = {"source": "SIMULASI" if args.demo else "Yahoo Finance", "n": len(fund), "items": fund, "rating": rsum}
     if inline:
@@ -513,6 +521,12 @@ def main(argv=None):
         put(mk, Path(args.out).parent / "makro.json")
     except Exception as e:  # noqa: BLE001
         log.warning("Narasi / makro dilewati: %s", e)
+    try:     # kepemilikan lokal vs asing per saham (KSEI, bulanan) -> site/data/ksei.json
+        kp = ksei.update([s_["ticker"] for s_ in stocks], demo=args.demo)
+        put(kp, Path(args.out).parent / "ksei.json")
+        out["market"]["ksei"] = {"asof": kp.get("asof"), "n": len(kp.get("s") or {})}
+    except Exception as e:  # noqa: BLE001
+        log.warning("KSEI dilewati: %s", e)
     try:     # histori harga ±5 tahun untuk PORT (simulasi portofolio): tanggal + IHSG, lalu satu file kecil per saham
         pdir = Path(args.out).parent / "px"
         pdir.mkdir(parents=True, exist_ok=True)
@@ -522,14 +536,22 @@ def main(argv=None):
         ihp = reg["ihsg"].reindex(cc.index).ffill()
         put({"d": [str(x.date()) for x in cc.index], "ihsg": [None if not np.isfinite(x) else round(float(x), 2) for x in ihp.values]}, pdir / "_ix.json")
         keep = {s_["ticker"] for s_ in stocks}
-        n_px = 0
+        n_px = n_dv = 0
+        dvp = panels["Dividends"].reindex(cc.index) if "Dividends" in panels else None
         for t in cc.columns:
             v = cc[t].values
             if t not in keep or np.isfinite(v).sum() < 60:
                 continue
-            put({"c": [None if not np.isfinite(x) else (round(float(x)) if x >= 50 else round(float(x), 1)) for x in v]}, pdir / f"{t}.json")
+            rec = {"c": [None if not np.isfinite(x) else (round(float(x)) if x >= 50 else round(float(x), 1)) for x in v]}
+            if dvp is not None and t in dvp.columns:      # dividen: [indeks hari, rupiah per lembar] (jarang, jadi disimpan renggang)
+                dd = dvp[t].values
+                ev = [[i, round(float(x), 2)] for i, x in enumerate(dd) if np.isfinite(x) and x > 0]
+                if ev:
+                    rec["dv"] = ev
+                    n_dv += 1
+            put(rec, pdir / f"{t}.json")
             n_px += 1
-        log.info("Histori harga PORT: %d saham × %d hari", n_px, len(cc))
+        log.info("Histori harga PORT: %d saham × %d hari · %d saham dengan dividen (total return)", n_px, len(cc), n_dv)
     except Exception as e:  # noqa: BLE001
         log.warning("Histori harga PORT dilewati: %s", e)
     put(out, args.out)
