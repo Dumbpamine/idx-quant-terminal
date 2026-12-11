@@ -1,8 +1,8 @@
 {
 "v": 2,
-"updated": "2026-12-04",
+"updated": "2026-12-11",
 "source": "Yahoo Finance screener (exchange JKT)",
-"count": 840,
+"count": 843,
 "tickers": {
 "AADI": [
 "Adaro Andalan Indonesia",
@@ -464,6 +464,10 @@
 "MNC Asia Holding",
 "Infrastructures"
 ],
+"BIKE": [
+"Bhineka Inovasi Ketahanan Energi",
+"Consumer Cyclicals"
+],
 "BINA": [
 "Bank Ina Perdana",
 "Financials"
@@ -674,6 +678,10 @@
 ],
 "BUAH": [
 "Segar Kumala Indonesia",
+"Consumer Non-Cyclicals"
+],
+"BUAT": [
+"BUAT",
 "Consumer Non-Cyclicals"
 ],
 "BUDI": [
@@ -3147,6 +3155,10 @@
 "TRUE": [
 "Triniti Dinamik",
 "Properties"
+],
+"TRUK": [
+"Guna Timur Raya",
+"Industrials"
 ],
 "TRUS": [
 "Trust Finance Indonesia",
